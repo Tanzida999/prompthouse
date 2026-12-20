@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import { siteConfig } from "@/config/site";
+import { Suspense } from "react";
 import { Header } from "@/components/layout/Header";
+import { AccountSlot, AccountSlotFallback } from "@/components/layout/AccountSlot";
 import { Footer } from "@/components/layout/Footer";
 import { ThemeScript } from "@/components/layout/ThemeScript";
 import { Providers } from "@/components/Providers";
@@ -69,7 +71,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <Providers>
-          <Header />
+          <Header
+            accountSlot={
+              <Suspense fallback={<AccountSlotFallback />}>
+                <AccountSlot />
+              </Suspense>
+            }
+          />
           <main id="main" className="flex-1">
             {children}
           </main>
