@@ -5,6 +5,10 @@ import { Suspense } from "react";
 import { ArrowLeft, ExternalLink, Wrench } from "lucide-react";
 import { getPromptBySlug, getPublishedPrompts, getRelatedPrompts } from "@/lib/prompts";
 import { formatPrice } from "@/lib/format";
+import { siteConfig, ZERO_DECIMAL_CURRENCIES } from "@/config/site";
+import { absoluteUrl } from "@/lib/seo";
+import type { PublicPrompt } from "@/lib/catalog";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { PromptBadges } from "@/components/library/PromptBadges";
 import { PromptCard } from "@/components/library/PromptCard";
 import { BeforeAfter } from "@/components/prompt/BeforeAfter";
@@ -46,6 +50,7 @@ export default async function PromptPage({ params }: PageProps<"/library/[slug]"
 
   return (
     <article className="pb-24">
+      <JsonLd data={productJsonLd(prompt)} />
       <header className="container-page pt-10 lg:pt-14">
         <Link href="/library" className="inline-flex items-center gap-1.5 rounded-full text-sm text-muted hover:text-fg">
           <ArrowLeft aria-hidden className="size-4" /> Library
@@ -151,4 +156,39 @@ export default async function PromptPage({ params }: PageProps<"/library/[slug]"
       ) : null}
     </article>
   );
+}
+
+/** Product + breadcrumbs. Public catalog fields only — never prompt text. No ratings (we don't collect reviews). */
+function productJsonLd(prompt: PublicPrompt) {
+  const url = absoluteUrl(`/library/${prompt.slug}`);
+  const amount = prompt.tier === "free" ? 0 : prompt.price_cents;
+  const price = ZERO_DECIMAL_CURRENCIES.has(siteConfig.currency) ? amount : amount / 100;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Product",
+        name: prompt.title,
+        description: prompt.short_description,
+        url,
+        ...(prompt.thumbnail_url ? { image: absoluteUrl(prompt.thumbnail_url) } : {}),
+        brand: { "@type": "Brand", name: siteConfig.name },
+        category: "AI website prompt",
+        offers: {
+          "@type": "Offer",
+          url,
+          price: price.toFixed(ZERO_DECIMAL_CURRENCIES.has(siteConfig.currency) ? 0 : 2),
+          priceCurrency: siteConfig.currency.toUpperCase(),
+          availability: "https://schema.org/InStock",
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Library", item: absoluteUrl("/library") },
+          { "@type": "ListItem", position: 2, name: prompt.title, item: url },
+        ],
+      },
+    ],
+  };
 }

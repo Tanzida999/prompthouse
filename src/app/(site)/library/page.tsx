@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { getPublishedPrompts } from "@/lib/prompts";
+import { pageMetadata } from "@/lib/seo";
 import { LibraryBrowser, LibraryGridStatic } from "@/components/library/LibraryBrowser";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Prompt library",
   description:
     "Browse prompts for Claude Code and Cursor that build animated, award-level websites: templates, sections, 3D scenes and motion kits.",
-  alternates: { canonical: "/library" },
-};
+  path: "/library",
+});
 
 export default async function LibraryPage() {
   const prompts = await getPublishedPrompts();

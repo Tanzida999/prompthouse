@@ -4,16 +4,17 @@ import { ArrowRight, Unlock } from "lucide-react";
 import { z } from "zod";
 import { home } from "@/content/home";
 import { getUser } from "@/lib/auth";
+import { pageMetadata } from "@/lib/seo";
 import { getFreePrompt, getFreePromptPath } from "@/lib/prompts";
 import { PromptCard } from "@/components/library/PromptCard";
 import { FreeSignupForm } from "@/components/home/FreeSignupForm";
 import { Button } from "@/components/ui/Button";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Get a free prompt",
   description: "Get a premium-quality PromptHouse prompt free. Enter your email and we’ll send you a login link that unlocks it.",
-  alternates: { canonical: "/free" },
-};
+  path: "/free",
+});
 
 const emailParam = z.email().max(320).catch("");
 

@@ -3,15 +3,16 @@ import { siteConfig } from "@/config/site";
 import { home } from "@/content/home";
 import { faq } from "@/content/faq";
 import { formatPrice } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
 import { PricingCards } from "@/components/home/Pricing";
 import { FaqAccordion } from "@/components/home/FaqAccordion";
 import { Button } from "@/components/ui/Button";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Pricing",
   description: `One prompt for ${formatPrice(siteConfig.pricing.singleDefault)}, or every prompt forever with Lifetime for ${formatPrice(siteConfig.pricing.lifetime)}. One-time payments, no subscription.`,
-  alternates: { canonical: "/pricing" },
-};
+  path: "/pricing",
+});
 
 const pricingFaq = faq.filter((f) => /client|refund|update|pay|resell/i.test(f.q));
 

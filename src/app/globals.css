@@ -231,3 +231,63 @@
     animation: hero-fade 0.9s var(--ease-out-expo) both;
   }
 }
+
+/* Long-form text (legal pages). */
+@utility prose-legal {
+  max-width: 46rem;
+  color: var(--muted);
+  font-size: 1rem;
+  line-height: 1.75;
+  & h2 {
+    margin-top: 3rem;
+    margin-bottom: 0.75rem;
+    color: var(--fg);
+    font-family: var(--font-display);
+    font-size: var(--text-display-md);
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    scroll-margin-top: 6rem;
+  }
+  & h3 {
+    margin-top: 1.75rem;
+    margin-bottom: 0.5rem;
+    color: var(--fg);
+    font-weight: 600;
+  }
+  & p,
+  & ul,
+  & ol {
+    margin-top: 1rem;
+  }
+  & ul {
+    list-style: disc;
+    padding-left: 1.25rem;
+  }
+  & ol {
+    list-style: decimal;
+    padding-left: 1.25rem;
+  }
+  & li + li {
+    margin-top: 0.4rem;
+  }
+  & strong {
+    color: var(--fg);
+    font-weight: 600;
+  }
+  & a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  & mark {
+    background: var(--accent-soft);
+    color: var(--fg);
+    border-radius: 4px;
+    padding: 0 0.25em;
+  }
+}
+
+/* Japanese text: break lines between phrases, not inside words (where supported). */
+:lang(ja) {
+  word-break: auto-phrase;
+}

@@ -36,10 +36,9 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     title: `${siteConfig.name} — ${siteConfig.tagline}`,
     description: siteConfig.description,
-    url: "/",
   },
   twitter: { card: "summary_large_image" },
-  alternates: { canonical: "/" },
+  // No canonical here: it would be inherited by every page. Pages set their own (see lib/seo.ts).
 };
 
 export const viewport: Viewport = {

@@ -1,18 +1,27 @@
 import type { Metadata } from "next";
 import { faq } from "@/content/faq";
 import { siteConfig } from "@/config/site";
+import { pageMetadata } from "@/lib/seo";
+import { JsonLd } from "@/components/seo/JsonLd";
 import { FaqAccordion } from "@/components/home/FaqAccordion";
 import { Button } from "@/components/ui/Button";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "FAQ",
   description: "Which tools work, whether you need to code, licensing for client work, refunds, updates and payment.",
-  alternates: { canonical: "/faq" },
+  path: "/faq",
+});
+
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
 };
 
 export default function FaqPage() {
   return (
     <div className="container-page pb-24 pt-14 lg:pt-20">
+      <JsonLd data={faqJsonLd} />
       <div className="lg:grid lg:grid-cols-[1fr_1.6fr] lg:gap-16">
         <header>
           <p className="eyebrow">FAQ</p>
