@@ -5,8 +5,22 @@ import { safeNext } from "@/lib/safe-redirect";
 const LOGIN_REQUIRED = ["/account"];
 
 export async function proxy(request: NextRequest) {
-  const { response, userId } = await updateSession(request);
+  const { response, userId, supabase } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
+
+  // Admin area: anyone who isn't an admin gets a real 404, so the route
+  // doesn't appear to exist. (Pages and server actions check again.)
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const isAdmin = userId && supabase ? (await supabase.rpc("is_admin")).data === true : false;
+    if (!isAdmin) {
+      // Server action POSTs etc.: a bare 404, nothing is executed.
+      if (request.method !== "GET" && request.method !== "HEAD") return new NextResponse(null, { status: 404 });
+      const url = request.nextUrl.clone();
+      url.pathname = "/_not-found-admin";
+      url.search = "";
+      return NextResponse.rewrite(url, { status: 404 });
+    }
+  }
 
   if (!userId && LOGIN_REQUIRED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     const url = request.nextUrl.clone();

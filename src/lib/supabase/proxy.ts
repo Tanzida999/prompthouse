@@ -10,7 +10,7 @@ import type { Database } from "@/lib/types/database";
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
   const env = getSupabasePublicEnv();
-  if (!env) return { response, userId: null as string | null };
+  if (!env) return { response, userId: null as string | null, supabase: null };
 
   const supabase = createServerClient<Database>(env.url, env.anonKey, {
     cookies: {
@@ -29,5 +29,5 @@ export async function updateSession(request: NextRequest) {
   // getClaims() verifies the JWT (and refreshes it when expired). Do not
   // put code between createServerClient and this call.
   const { data } = await supabase.auth.getClaims();
-  return { response, userId: (data?.claims?.sub as string | undefined) ?? null };
+  return { response, userId: (data?.claims?.sub as string | undefined) ?? null, supabase };
 }

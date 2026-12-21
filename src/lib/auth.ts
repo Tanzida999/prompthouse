@@ -48,3 +48,9 @@ export async function requireAdmin() {
   if (!profile?.is_admin) notFound();
   return profile;
 }
+
+/** For server actions and route handlers: the admin profile, or null (never throws). */
+export async function getAdmin() {
+  const profile = await getProfile();
+  return profile?.is_admin ? profile : null;
+}

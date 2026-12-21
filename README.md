@@ -44,3 +44,30 @@ npm run stripe:sync -- --dry   # preview
 npm run stripe:sync            # create missing products/prices, save ids
 stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
+
+## Admin
+
+`/admin` (prompts, sales, email list) is only for profiles with `is_admin = true`.
+Everyone else — logged out or not — gets a 404. To make yourself an admin:
+
+1. Log in on the site once (this creates your profile).
+2. In the Supabase dashboard → **SQL Editor**, run:
+
+```sql
+update public.profiles
+set is_admin = true
+where email = lower('you@example.com');
+```
+
+Locally: `docker exec -i $(docker ps -qf name=supabase_db) psql -U postgres -c "<the SQL above>"`.
+To remove access later, run the same query with `is_admin = false`.
+
+- **Prompts:** create/edit (prompt text in a monospace editor; saving changed text
+  bumps its version), media uploads to the `prompt-media` bucket (30 MB, progress bar),
+  publish toggle, sales count. Changing a price clears the saved Stripe price;
+  **Create Stripe price** makes a new one (needs `STRIPE_SECRET_KEY`).
+- **Sales:** revenue, refunds, top sellers, recent orders.
+- **Emails:** signups with marketing consent, CSV export (`/admin/emails/export`).
+
+Every admin server action re-checks `is_admin` on the server, and RLS allows prompt
+writes only for admins.

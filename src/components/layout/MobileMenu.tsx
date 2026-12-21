@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { NavLinks } from "./NavLinks";
@@ -10,7 +10,6 @@ import { ThemeToggle } from "./ThemeToggle";
 export function MobileMenu({ accountSlot }: { accountSlot?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDialogElement>(null);
-  const pathname = usePathname();
 
   useEffect(() => {
     const d = ref.current;
@@ -19,15 +18,12 @@ export function MobileMenu({ accountSlot }: { accountSlot?: ReactNode }) {
     if (!open && d.open) d.close();
   }, [open]);
 
-  // Close when the route changes (e.g. after tapping a link)
-  const [lastPath, setLastPath] = useState(pathname);
-  if (pathname !== lastPath) {
-    setLastPath(pathname);
-    if (open) setOpen(false);
-  }
-
   return (
     <>
+      {/* Close when the route changes (e.g. after tapping a link). */}
+      <Suspense fallback={null}>
+        <OnRouteChange onChange={() => setOpen(false)} />
+      </Suspense>
       <button
         type="button"
         onClick={() => setOpen(true)}
@@ -69,4 +65,15 @@ export function MobileMenu({ accountSlot }: { accountSlot?: ReactNode }) {
       </dialog>
     </>
   );
+}
+
+/** Calls onChange whenever the pathname changes (URL data, so it lives in its own Suspense). */
+function OnRouteChange({ onChange }: { onChange: () => void }) {
+  const pathname = usePathname();
+  const [lastPath, setLastPath] = useState(pathname);
+  if (pathname !== lastPath) {
+    setLastPath(pathname);
+    onChange();
+  }
+  return null;
 }

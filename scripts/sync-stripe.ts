@@ -14,6 +14,7 @@
 import Stripe from "stripe";
 import { createClient } from "@supabase/supabase-js";
 import { siteConfig } from "../src/config/site.ts";
+import { ensurePrice, ensurePromptPrice, findProduct } from "../src/lib/stripe-catalog.ts";
 
 const dry = process.argv.includes("--dry");
 const need = (k: string) => {
@@ -31,34 +32,6 @@ const db = createClient(need("NEXT_PUBLIC_SUPABASE_URL"), need("SUPABASE_SERVICE
 });
 const currency = siteConfig.currency;
 
-async function findProduct(query: string) {
-  const res = await stripe.products.search({ query, limit: 1 });
-  return res.data[0] ?? null;
-}
-
-async function ensurePrice(productId: string, amount: number, existingPriceId: string | null, label: string) {
-  if (existingPriceId) {
-    try {
-      const price = await stripe.prices.retrieve(existingPriceId);
-      if (price.active && price.unit_amount === amount && price.currency === currency) {
-        console.log(`  ✓ ${label}: ${existingPriceId} (up to date)`);
-        return existingPriceId;
-      }
-      console.log(`  ↻ ${label}: price changed → creating a new price`);
-      if (!dry) await stripe.prices.update(existingPriceId, { active: false });
-    } catch {
-      console.log(`  ! ${label}: stored price ${existingPriceId} not found in this Stripe account`);
-    }
-  }
-  if (dry) {
-    console.log(`  + ${label}: would create price ${amount} ${currency}`);
-    return null;
-  }
-  const price = await stripe.prices.create({ product: productId, currency, unit_amount: amount });
-  console.log(`  + ${label}: created ${price.id}`);
-  return price.id;
-}
-
 async function main() {
   console.log(`Stripe sync (${dry ? "dry run" : "apply"}) — currency ${currency.toUpperCase()}\n`);
 
@@ -71,17 +44,7 @@ async function main() {
   if (error) throw error;
 
   for (const p of prompts ?? []) {
-    let product = await findProduct(`metadata['prompt_id']:'${p.id}'`);
-    if (!product && !dry) {
-      product = await stripe.products.create({
-        name: p.title,
-        description: p.short_description || undefined,
-        metadata: { prompt_id: p.id },
-      });
-    } else if (product && product.name !== p.title && !dry) {
-      await stripe.products.update(product.id, { name: p.title });
-    }
-    const priceId = await ensurePrice(product?.id ?? "", p.price_cents, p.stripe_price_id, p.title);
+    const priceId = await ensurePromptPrice(stripe, p, currency, { dry, log: console.log });
     if (priceId && priceId !== p.stripe_price_id && !dry) {
       const { error: e } = await db.from("prompts").update({ stripe_price_id: priceId }).eq("id", p.id);
       if (e) throw e;
@@ -89,7 +52,7 @@ async function main() {
   }
 
   console.log("\nLifetime");
-  let lifetime = await findProduct(`metadata['kind']:'lifetime'`);
+  let lifetime = await findProduct(stripe, `metadata['kind']:'lifetime'`);
   if (!lifetime && !dry) {
     lifetime = await stripe.products.create({
       name: `${siteConfig.name} Lifetime`,
@@ -97,12 +60,15 @@ async function main() {
       metadata: { kind: "lifetime" },
     });
   }
-  const lifetimeId = await ensurePrice(
-    lifetime?.id ?? "",
-    siteConfig.pricing.lifetime,
-    process.env.STRIPE_LIFETIME_PRICE_ID || null,
-    "Lifetime",
-  );
+  const lifetimeId = await ensurePrice(stripe, {
+    productId: lifetime?.id ?? "",
+    amount: siteConfig.pricing.lifetime,
+    currency,
+    existingPriceId: process.env.STRIPE_LIFETIME_PRICE_ID || null,
+    label: "Lifetime",
+    dry,
+    log: console.log,
+  });
   if (lifetimeId && lifetimeId !== process.env.STRIPE_LIFETIME_PRICE_ID) {
     console.log(`\n→ Set STRIPE_LIFETIME_PRICE_ID=${lifetimeId} in .env.local and in Netlify.`);
   }

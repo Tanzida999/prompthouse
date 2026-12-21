@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ArrowRight, Lock } from "lucide-react";
-import { Badge, Button, Card, CardBody, Checkbox, Input, Textarea } from "@/components/ui";
+import { Badge, Button, Card, CardBody, Checkbox, Input, Select, Textarea } from "@/components/ui";
 import { FadeUp, Stagger, StaggerItem } from "@/components/motion/Reveal";
 import { LoadingDemo, ModalDemo, ToastDemo } from "@/components/styleguide/InteractiveDemos";
 
@@ -174,6 +174,11 @@ export default function StyleguidePage() {
           <Input label="Email" type="email" placeholder="you@studio.com" hint="We’ll send a one-time login link." />
           <Input label="With error" defaultValue="not-an-email" error="Enter a valid email address." />
           <Textarea label="Prompt body" className="font-mono text-sm" defaultValue="Build a scroll-driven hero…" />
+          <Select label="Type" defaultValue="section">
+            <option value="template">Template</option>
+            <option value="section">Section</option>
+            <option value="3d">3D</option>
+          </Select>
           <Checkbox label="Send me new prompts and occasional updates. Unsubscribe anytime." />
         </div>
       </Section>

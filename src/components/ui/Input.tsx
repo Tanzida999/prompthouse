@@ -101,3 +101,33 @@ export function Checkbox({ label, id, className, ...props }: CheckboxProps) {
     </div>
   );
 }
+
+type SelectProps = ComponentProps<"select"> & {
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  hideLabel?: boolean;
+  wrapperClassName?: string;
+};
+
+export function Select({ label, hint, error, hideLabel, wrapperClassName, id, className, children, ...props }: SelectProps) {
+  const autoId = useId();
+  const selectId = id ?? autoId;
+  return (
+    <FieldShell {...{ label, hint, error, hideLabel, id: selectId }} className={wrapperClassName}>
+      <select
+        id={selectId}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${selectId}-error` : hint ? `${selectId}-hint` : undefined}
+        className={cn(field, "h-12 cursor-pointer appearance-none bg-[length:1rem] bg-[right_1rem_center] bg-no-repeat pr-10", selectChevron, className)}
+        {...props}
+      >
+        {children}
+      </select>
+    </FieldShell>
+  );
+}
+
+// Chevron drawn with currentColor-like muted grey; works in both themes.
+const selectChevron =
+  "bg-[url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23948a85' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")]";

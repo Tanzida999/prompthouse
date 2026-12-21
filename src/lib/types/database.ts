@@ -108,6 +108,7 @@ export type Database = {
         Update: Partial<PurchaseRow>;
         Relationships: [
           { foreignKeyName: "purchases_prompt_id_fkey"; columns: ["prompt_id"]; isOneToOne: false; referencedRelation: "prompts"; referencedColumns: ["id"] },
+          { foreignKeyName: "purchases_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
         ];
       };
       email_signups: {
