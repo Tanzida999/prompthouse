@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000" font-family="Arial, Helvetica, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<rect width="100%" height="80" fill="#ffffff"/><line x1="0" y1="80" x2="1600" y2="80" stroke="#e5e7eb" stroke-width="2"/>
+<text x="64" y="50" font-size="26" font-weight="700" fill="#111827">MyBrand</text>
+<g font-size="20" fill="#4b5563"><text x="1080" y="48">Home</text><text x="1170" y="48">About</text><text x="1265" y="48">Services</text><text x="1385" y="48">Contact</text></g>
+<text x="800" y="290" text-anchor="middle" font-size="64" font-weight="700" fill="#111827">Welcome to Our Website</text>
+<text x="800" y="350" text-anchor="middle" font-size="26" fill="#6b7280">We provide innovative solutions for your business needs.</text>
+<rect x="700" y="400" width="200" height="60" rx="8" fill="#3b82f6"/><text x="800" y="438" text-anchor="middle" font-size="22" fill="#fff">Get Started</text>
+<g fill="#f9fafb" stroke="#e5e7eb" stroke-width="2"><rect x="130" y="560" width="420" height="300" rx="12"/><rect x="590" y="560" width="420" height="300" rx="12"/><rect x="1050" y="560" width="420" height="300" rx="12"/></g>
+<g fill="#93c5fd"><circle cx="340" cy="640" r="30"/><circle cx="800" cy="640" r="30"/><circle cx="1260" cy="640" r="30"/></g>
+<g text-anchor="middle" font-size="26" font-weight="700" fill="#111827"><text x="340" y="720">Fast</text><text x="800" y="720">Reliable</text><text x="1260" y="720">Secure</text></g>
+<g text-anchor="middle" font-size="18" fill="#6b7280"><text x="340" y="760">Lorem ipsum dolor sit amet.</text><text x="800" y="760">Lorem ipsum dolor sit amet.</text><text x="1260" y="760">Lorem ipsum dolor sit amet.</text></g>
+</svg>

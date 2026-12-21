@@ -14,7 +14,7 @@ const fadeUp: Variants = {
   }),
 };
 
-type Tag = "div" | "section" | "li" | "ul" | "ol" | "article" | "header";
+type Tag = "div" | "section" | "li" | "ul" | "ol" | "dl" | "article" | "header";
 
 type RevealProps = {
   children: ReactNode;

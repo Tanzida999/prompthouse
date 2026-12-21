@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+<defs><filter id="b"><feGaussianBlur stdDeviation="110"/></filter>
+<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b2741"/><stop offset="1" stop-color="#3b0a16"/></linearGradient>
+<linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2627"/><stop offset="1" stop-color="#151314"/></linearGradient></defs>
+<rect width="100%" height="100%" fill="#0b0a0b"/>
+<g filter="url(#b)"><circle cx="1250" cy="230" r="330" fill="#9b2741"/><circle cx="1000" cy="620" r="260" fill="#3b0a16"/><circle cx="1420" cy="520" r="170" fill="#e5899b" opacity=".7"/></g>
+<text x="64" y="58" font-family="Georgia, serif" font-size="34" fill="#f3eee8">Atelier<tspan fill="#e5899b" font-style="italic">North</tspan></text>
+<g font-family="Arial, sans-serif" font-size="18" fill="#a39a95" letter-spacing="2"><text x="1130" y="52">WORK</text><text x="1230" y="52">STUDIO</text><text x="1350" y="52">CONTACT</text></g>
+<text x="64" y="170" font-family="Courier New, monospace" font-size="18" letter-spacing="5" fill="#a39a95">INDEPENDENT DESIGN STUDIO — EST. 2026</text>
+<g font-family="Georgia, serif" fill="#f3eee8" letter-spacing="-6"><text x="56" y="350" font-size="190">We make</text><text x="56" y="530" font-size="190" fill="#e5899b" font-style="italic">brands move.</text></g>
+<rect x="64" y="600" width="230" height="64" rx="32" fill="#9b2741"/><text x="179" y="640" text-anchor="middle" font-family="Arial, sans-serif" font-size="20" fill="#fff">See our work →</text>
+<g transform="translate(860 640) rotate(-6)"><rect width="300" height="380" rx="20" fill="url(#d)" stroke="#463e40"/><rect x="20" y="20" width="260" height="250" rx="12" fill="url(#c)"/></g>
+<g transform="translate(1150 590) rotate(5)"><rect width="300" height="380" rx="20" fill="url(#d)" stroke="#463e40"/><rect x="20" y="20" width="260" height="250" rx="12" fill="#e5899b" opacity=".85"/></g>
+<g font-family="Courier New, monospace" font-size="16" fill="#a39a95"><text x="64" y="920">01 / SELECTED WORK</text><text x="1380" y="920">SCROLL ↓</text></g>
+</svg>
