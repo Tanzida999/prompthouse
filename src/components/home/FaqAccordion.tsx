@@ -7,8 +7,12 @@ import { cn } from "@/lib/cn";
 
 type Item = { q: string; a: string };
 
-/** Accessible accordion: buttons with aria-expanded/aria-controls, labelled regions. */
-export function FaqAccordion({ items }: { items: readonly Item[] }) {
+/**
+ * Accessible accordion: buttons with aria-expanded/aria-controls, labelled regions.
+ * `headingLevel` keeps the outline in order (2 directly under a page's h1).
+ */
+export function FaqAccordion({ items, headingLevel = 3 }: { items: readonly Item[]; headingLevel?: 2 | 3 }) {
+  const Heading = headingLevel === 2 ? "h2" : "h3";
   const [open, setOpen] = useState<number | null>(0);
   const base = useId();
 
@@ -20,7 +24,7 @@ export function FaqAccordion({ items }: { items: readonly Item[] }) {
         const panelId = `${base}-a${i}`;
         return (
           <li key={item.q}>
-            <h3>
+            <Heading>
               <button
                 id={btnId}
                 type="button"
@@ -35,7 +39,7 @@ export function FaqAccordion({ items }: { items: readonly Item[] }) {
                   className={cn("size-5 shrink-0 text-muted transition-transform duration-300", isOpen && "rotate-45 text-accent-text")}
                 />
               </button>
-            </h3>
+            </Heading>
             <AnimatePresence initial={false}>
               {isOpen ? (
                 <motion.div

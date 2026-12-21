@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "framer-motion";
 import { Search, X } from "lucide-react";
 import {
@@ -33,32 +33,41 @@ const groups = [
 ] as const;
 
 export function LibraryBrowser({ prompts }: { prompts: PublicPrompt[] }) {
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const reduce = useReducedMotion();
-  const [, startTransition] = useTransition();
 
   const [filters, setFilters] = useState<LibraryFilters>(() => parseFilters(searchParams));
   const [query, setQuery] = useState(filters.q);
 
-  // Keep state in sync with back/forward navigation.
+  // Keep state in sync with back/forward navigation: react only when the URL
+  // actually changes to something this component didn't write itself. (The
+  // URL can lag a render behind our own updates; that must not reset state.)
   const urlKey = searchParams.toString();
-  const [lastUrlKey, setLastUrlKey] = useState(urlKey);
-  if (urlKey !== lastUrlKey) {
-    setLastUrlKey(urlKey);
-    const next = parseFilters(searchParams);
-    setFilters(next);
-    setQuery(next.q);
+  const [seenUrlKey, setSeenUrlKey] = useState(urlKey);
+  const [writtenUrlKey, setWrittenUrlKey] = useState(urlKey);
+  if (urlKey !== seenUrlKey) {
+    setSeenUrlKey(urlKey);
+    if (urlKey !== writtenUrlKey) {
+      setWrittenUrlKey(urlKey);
+      const next = parseFilters(searchParams);
+      setFilters(next);
+      setQuery(next.q);
+    }
   }
 
-  /** Filter clicks push a history entry (Back undoes them); typing replaces. */
+  /**
+   * Filter clicks push a history entry (Back undoes them); typing replaces.
+   * Filtering is client-side, so the native History API is enough: Next.js
+   * keeps useSearchParams in sync without a server round trip, and quick
+   * successive updates can't race each other the way router navigations can.
+   */
   const update = (patch: Partial<LibraryFilters>, mode: "push" | "replace" = "push") => {
     const next = { ...filters, ...patch };
     setFilters(next);
     const search = filtersToSearch(next);
-    setLastUrlKey(search.slice(1));
-    startTransition(() => router[mode](`${pathname}${search}`, { scroll: false }));
+    setWrittenUrlKey(search.slice(1));
+    window.history[mode === "push" ? "pushState" : "replaceState"](null, "", `${pathname}${search}`);
   };
 
   // Debounce the search box into the URL.
@@ -138,6 +147,7 @@ export function LibraryBrowser({ prompts }: { prompts: PublicPrompt[] }) {
         ) : null}
       </div>
 
+      <h2 className="sr-only">Prompts</h2>
       {results.length === 0 ? (
         <div className="grid place-items-center rounded-lg border border-dashed border-border-strong px-6 py-20 text-center">
           <p className="font-display text-4xl">Nothing matches — yet.</p>

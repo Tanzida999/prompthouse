@@ -127,12 +127,26 @@ export async function handleChargeRefunded(charge: Stripe.Charge) {
   const fullyRefunded = charge.refunded || charge.amount_refunded >= charge.amount;
   const pi = idOf(charge.payment_intent);
   if (!fullyRefunded || !pi) return { status: "ignored" as const };
+  return revokeAccess(pi);
+}
 
+/**
+ * A chargeback the merchant lost is a forced refund: remove access too.
+ * (An open or won dispute keeps access.)
+ */
+export async function handleDisputeClosed(dispute: Stripe.Dispute) {
+  const pi = idOf(dispute.payment_intent);
+  if (dispute.status !== "lost" || !pi) return { status: "ignored" as const };
+  return revokeAccess(pi);
+}
+
+/** Marks the purchases of a payment as refunded and recomputes Lifetime. Idempotent. */
+async function revokeAccess(paymentIntentId: string) {
   const admin = createAdminClient();
   const { data: rows, error } = await admin
     .from("purchases")
     .update({ status: "refunded" })
-    .eq("stripe_payment_intent", pi)
+    .eq("stripe_payment_intent", paymentIntentId)
     .eq("status", "paid")
     .select("user_id, kind");
   if (error) throw new Error(`refund update failed: ${error.message}`);

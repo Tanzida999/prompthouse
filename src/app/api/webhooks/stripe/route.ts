@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type Stripe from "stripe";
-import { fulfillCheckoutSession, handleChargeRefunded } from "@/lib/fulfillment";
+import { fulfillCheckoutSession, handleChargeRefunded, handleDisputeClosed } from "@/lib/fulfillment";
 import { serverEnv } from "@/lib/server-env";
 import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -37,6 +37,9 @@ export async function POST(request: NextRequest) {
         break;
       case "charge.refunded":
         result = await handleChargeRefunded(event.data.object);
+        break;
+      case "charge.dispute.closed":
+        result = await handleDisputeClosed(event.data.object);
         break;
     }
     await admin.from("stripe_events").upsert({ id: event.id, type: event.type }, { onConflict: "id", ignoreDuplicates: true });

@@ -57,7 +57,7 @@ async function FreePromptPreview() {
   if (!free) return null;
   return (
     <div className="mx-auto w-full max-w-md lg:sticky lg:top-24">
-      <p className="eyebrow mb-4">What you’ll get</p>
+      <h2 className="eyebrow mb-4">What you’ll get</h2>
       <PromptCard prompt={free} priority />
     </div>
   );

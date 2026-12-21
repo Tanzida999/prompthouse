@@ -1,5 +1,5 @@
 // Shared (client + server) catalog types, labels and filter parsing. No secrets here.
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { PromptRow, PromptTier, PromptTone, PromptType } from "@/lib/types/database";
 
 /** Columns that are safe to send to the browser. Never includes prompt text. */

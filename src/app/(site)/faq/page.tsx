@@ -41,7 +41,7 @@ export default function FaqPage() {
           </div>
         </header>
         <div className="mt-12 lg:mt-0">
-          <FaqAccordion items={faq} />
+          <FaqAccordion items={faq} headingLevel={2} />
         </div>
       </div>
     </div>

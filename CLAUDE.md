@@ -53,3 +53,8 @@ Deploy target: Netlify.
   currency's smallest unit; format with `formatPrice()`.
 - Homepage copy lives in `src/content/home.ts`; FAQ in `src/content/faq.ts`.
 - Use `cn()` from `src/lib/cn.ts` to merge classes.
+- Security headers + CSP live in `next.config.ts`. A new external origin (images,
+  scripts, API calls from the browser) must be added there, or the browser blocks it.
+- Modules that also run in the browser import zod from `@/lib/zod` (jitless, CSP-safe).
+- Tests: `npm run test:db` (RLS) and `npm run test:e2e` (Playwright, local Stripe/Resend
+  stand-in in `e2e/mocks`). Add an e2e spec for every new user flow.

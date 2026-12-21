@@ -25,9 +25,12 @@ export default function PricingPage() {
         <h1 className="mt-4 font-display text-display-xl">{c.title}</h1>
         <p className="mx-auto mt-6 max-w-xl text-lg text-muted">{c.body}</p>
       </header>
-      <div className="mt-14">
+      <section aria-labelledby="plans-heading" className="mt-14">
+        <h2 id="plans-heading" className="sr-only">
+          Plans
+        </h2>
         <PricingCards returnTo="/pricing" />
-      </div>
+      </section>
       <section aria-labelledby="pricing-faq" className="section-y pb-0 lg:grid lg:grid-cols-[1fr_1.6fr] lg:gap-16">
         <div>
           <h2 id="pricing-faq" className="font-display text-display-md">Before you buy</h2>

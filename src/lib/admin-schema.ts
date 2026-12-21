@@ -1,5 +1,5 @@
 // Admin input validation (server actions). Shared constants are safe for the client.
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { siteConfig, ZERO_DECIMAL_CURRENCIES } from "@/config/site";
 
 export const MEDIA_MAX_BYTES = 30 * 1024 * 1024; // matches the Storage bucket limit

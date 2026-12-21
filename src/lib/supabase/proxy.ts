@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { getSupabasePublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/types/database";
+import { sessionCookieOptions } from "@/lib/supabase/cookie-options";
 
 /**
  * Refreshes the Supabase session cookie on every matched request and
@@ -13,6 +14,7 @@ export async function updateSession(request: NextRequest) {
   if (!env) return { response, userId: null as string | null, supabase: null };
 
   const supabase = createServerClient<Database>(env.url, env.anonKey, {
+    cookieOptions: sessionCookieOptions,
     cookies: {
       getAll() {
         return request.cookies.getAll();

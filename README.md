@@ -36,7 +36,9 @@ Without `RESEND_API_KEY` in development, the login link is printed in the termin
   `stripe_price_id` use inline `price_data`.
 - `POST /api/webhooks/stripe` verifies the signature, records the purchase once
   (unique `stripe_session_id` + `stripe_events` log), sets Lifetime, sends the receipt,
-  and removes access on a full `charge.refunded`.
+  and removes access on a full `charge.refunded` or a lost dispute (`charge.dispute.closed`).
+  Webhook events to enable: `checkout.session.completed`,
+  `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.closed`.
 - `/checkout/success` polls `/api/purchase-status` until the webhook has saved the purchase.
 
 ```bash
@@ -71,3 +73,37 @@ To remove access later, run the same query with `is_admin = false`.
 
 Every admin server action re-checks `is_admin` on the server, and RLS allows prompt
 writes only for admins.
+
+## Testing
+
+Needs Docker and the local Supabase stack (`npm run db:start`) with `.env.local`
+pointing at it. The suites refuse to run against a hosted database.
+
+```bash
+npm run lint
+npm run test:db            # 40 RLS / database-function checks (in-memory Postgres)
+npx playwright install chromium   # once per machine
+npm run test:e2e           # production build + Playwright (desktop + mobile)
+npx playwright test        # re-run without rebuilding
+```
+
+The e2e suite needs no real Stripe or Resend keys. `playwright.config.ts` starts
+`e2e/mocks/server.ts`, a local stand-in for both:
+
+- **Checkout:** Checkout Sessions open a fake "Mock checkout" page. **Pay** sends a
+  correctly signed webhook, so the real signature check and fulfillment run.
+- **Email:** emails land in a local outbox instead of being sent.
+
+Test users are `e2e-…@example.com` and are deleted after the run.
+
+| Spec | Covers |
+|------|--------|
+| `auth.spec.ts` | magic-link login, one-time links, logout, httpOnly session cookie |
+| `library.spec.ts` | browse, filters, search, deep links, detail page (also on mobile) |
+| `purchase.spec.ts` | locked text never in HTML, buy single → webhook → success → unlock → copy → receipt |
+| `lifetime.spec.ts` | Lifetime checkout unlocks every premium prompt |
+| `free.spec.ts` | free prompt for an email (consent saved, welcome link unlocks it) |
+| `admin.spec.ts` | non-admins get 404; admin creates and publishes a prompt |
+| `security.spec.ts` | security headers, no CSP violations, webhook signatures, lost disputes, CSRF, admin endpoints |
+
+The security review is in [`docs/SECURITY-REVIEW.md`](docs/SECURITY-REVIEW.md).
