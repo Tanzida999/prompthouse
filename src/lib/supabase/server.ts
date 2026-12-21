@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { createServerClient } from "@supabase/ssr";
 import { requireSupabasePublicEnv } from "@/lib/env";
 import type { Database } from "@/lib/types/database";
@@ -11,6 +12,9 @@ import type { Database } from "@/lib/types/database";
 export async function createClient() {
   const { url, anonKey } = requireSupabasePublicEnv();
   const cookieStore = await cookies();
+  // supabase-js reads the clock (JWT expiry); mark this as request-time IO
+  // so Cache Components never tries to bake it into a prerendered shell.
+  await io();
 
   return createServerClient<Database>(url, anonKey, {
     cookies: {

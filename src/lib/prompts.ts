@@ -9,7 +9,7 @@ import { PUBLIC_PROMPT_COLUMNS, type PublicPrompt } from "@/lib/catalog";
  * cookie-less client: these results are identical for every visitor and
  * never include prompt text.
  */
-const CATALOG_LIFE = { stale: 60, revalidate: 60, expire: 60 * 60 * 24 } as const;
+const CATALOG_LIFE = { stale: 300, revalidate: 60, expire: 60 * 60 * 24 } as const;
 
 export async function getPublishedPrompts(): Promise<PublicPrompt[]> {
   "use cache";
@@ -68,4 +68,18 @@ export async function getRelatedPrompts(prompt: PublicPrompt, limit = 3) {
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
     .map(({ p }) => p);
+}
+
+/** The prompt we give away for an email: the newest published free one. */
+export async function getFreePrompt(): Promise<PublicPrompt | null> {
+  const all = await getPublishedPrompts();
+  return (
+    all.filter((p) => p.tier === "free").sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+  );
+}
+
+/** Where the free-prompt login link lands: the prompt box of the free prompt. */
+export async function getFreePromptPath() {
+  const free = await getFreePrompt();
+  return free ? `/library/${free.slug}#prompt` : "/library?access=free";
 }

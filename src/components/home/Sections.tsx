@@ -55,7 +55,7 @@ export function BeforeAfterSection() {
 
 export async function Featured() {
   "use cache";
-  cacheLife({ stale: 60, revalidate: 60, expire: 86400 });
+  cacheLife({ stale: 300, revalidate: 60, expire: 86400 });
   cacheTag("prompts");
   const prompts = await getNewestPrompts(6);
   const c = home.featured;
