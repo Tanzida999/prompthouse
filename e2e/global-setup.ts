@@ -3,7 +3,7 @@ import { cleanup } from "./cleanup";
 
 /** Refuses to run against anything but a local database, then clears leftovers. */
 export default async function globalSetup() {
-  const url = new URL(process.env.NETLIFY_DB_URL ?? "postgres://invalid");
+  const url = new URL(process.env.DATABASE_URL ?? "postgres://invalid");
   if (!["127.0.0.1", "localhost"].includes(url.hostname) && process.env.E2E_ALLOW_REMOTE !== "1") {
     throw new Error(`E2E tests create and delete users. Refusing to run against ${url.host} (set E2E_ALLOW_REMOTE=1 to override).`);
   }

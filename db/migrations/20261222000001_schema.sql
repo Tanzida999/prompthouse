@@ -1,5 +1,5 @@
 -- =====================================================================
--- PromptHouse schema (Netlify Database / Postgres)
+-- PromptHouse schema (Postgres)
 --
 -- Security model: the database is reachable only from server code (the
 -- connection string never leaves the server). Every access decision is made

@@ -1,10 +1,10 @@
-// Runs every Netlify Database migration against an in-memory Postgres
+// Runs every migration in db/migrations against an in-memory Postgres
 // (PGlite), then checks the access rules, constraints and helper functions.
 //   npm run test:db
 import { PGlite } from "@electric-sql/pglite";
 import fs from "node:fs";
 
-const dir = new URL("../netlify/database/migrations/", import.meta.url).pathname;
+const dir = new URL("../db/migrations/", import.meta.url).pathname;
 const db = new PGlite();
 const files = fs.readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 for (const f of files) {

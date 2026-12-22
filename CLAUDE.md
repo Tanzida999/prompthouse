@@ -3,9 +3,9 @@
 @AGENTS.md
 
 PromptHouse sells AI prompts that generate immersive, animated websites.
-Stack: Next.js 16 (App Router, TS, `src/`), Tailwind v4, framer-motion, Netlify
-Database (Postgres), our own magic-link login (Resend + DB sessions), Netlify Blobs
-(media), Stripe Checkout, Resend, zod, lucide-react. Deploy target: Netlify.
+Stack: Next.js 16 (App Router, TS, `src/`), Tailwind v4, framer-motion, Postgres on
+Neon (`pg`), our own magic-link login (Resend + DB sessions), Netlify Blobs (media),
+Stripe Checkout, Resend, zod, lucide-react. Deploy target: Netlify.
 
 ## Non-negotiable rules
 
@@ -16,7 +16,7 @@ Database (Postgres), our own magic-link login (Resend + DB sessions), Netlify Bl
    not in RSC payloads, not in props, not in metadata/OG images.
 2. **Only server code reaches the database** (decided 2026-12-22 when moving off
    Supabase: "server checks only", in place of Row Level Security). The connection
-   (`NETLIFY_DB_URL`) and `SESSION_SECRET` are used only in server files: `src/lib/db.ts`
+   (`DATABASE_URL`) and `SESSION_SECRET` are used only in server files: `src/lib/db.ts`
    (`import "server-only"`) and `src/lib/db-pool.ts` (for the proxy). Never import them
    from a client component or expose them via `NEXT_PUBLIC_*`. Every query is
    parameterized (`$1`), every access check happens in server code, and per-user
@@ -60,9 +60,12 @@ Database (Postgres), our own magic-link login (Resend + DB sessions), Netlify Bl
 - Security headers + CSP live in `next.config.ts`. A new external origin (images,
   scripts, API calls from the browser) must be added there, or the browser blocks it.
 - Modules that also run in the browser import zod from `@/lib/zod` (jitless, CSP-safe).
-- Database: schema changes only as new files in `netlify/database/migrations`
-  (`<timestamp>_<slug>.sql`). Netlify applies them on deploy; never edit one that has
-  been deployed. Locally: `npm run db:migrate`. Row types: `src/lib/types/database.ts`.
+- Database: schema changes only as new files in `db/migrations`
+  (`<timestamp>_<slug>.sql`). Production builds apply them (`scripts/db-migrate.ts
+  --deploy`); applied ones are checksummed, so never edit one: add a new migration.
+  Locally: `npm run db:migrate`. Row types: `src/lib/types/database.ts`.
+  Don't add `@netlify/database` or a `netlify/database/` folder: Netlify would try to
+  create its own database, which this team's plan doesn't include, and fail the build.
 - Uploads: Netlify Blobs via `src/lib/media-store.ts` (4 MiB chunks), served at `/media/…`.
 - Tests: `npm run test:db` (database rules, PGlite) and `npm run test:e2e` (Playwright,
   local Stripe/Resend stand-in in `e2e/mocks`). Add an e2e spec for every new user flow.

@@ -2,8 +2,8 @@ import "server-only";
 import { isDatabaseConfigured, pool } from "@/lib/db-pool";
 
 /**
- * Netlify Database (Postgres). On Netlify the connection is configured
- * automatically (NETLIFY_DB_URL); locally it comes from .env.local.
+ * Postgres (Neon in production). The connection string is DATABASE_URL:
+ * a Netlify environment variable (secret) in production, .env.local locally.
  * The connection string is server-only: browsers never talk to the database,
  * so every access decision is made in server code.
  */

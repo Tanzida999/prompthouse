@@ -1,4 +1,4 @@
-# Deploying PromptHouse (Netlify + Netlify Database + Stripe + Resend)
+# Deploying PromptHouse (Netlify + Neon + Stripe + Resend)
 
 Plan on about an hour the first time. Do the steps in order: each one produces
 values the next one needs. Every **secret** goes straight into the service's
@@ -8,8 +8,8 @@ commit or a file other than your own `.env.local`.
 | Thing | Where it lives |
 |-------|----------------|
 | Code | GitHub `tanzida999/prompthouse` (branch `main`) |
-| Website | Netlify project **prompthouse-vbji** → https://prompthouse-vbji.netlify.app |
-| Database | Netlify Database (Postgres), created automatically on the first deploy |
+| Website | Netlify project **prompthouseai** → https://prompthouseai.netlify.app |
+| Database | Neon (Postgres, free plan), tables created by the first production deploy |
 | Uploaded media | Netlify Blobs (store `prompt-media`), created automatically |
 | Login | Built into the app: magic links by email, sessions in the database |
 | Payments | Stripe (test mode first, then live) |
@@ -17,32 +17,35 @@ commit or a file other than your own `.env.local`.
 
 ---
 
-## 1. Database (nothing to set up by hand)
+## 1. Database (Neon, free)
 
-PromptHouse uses **Netlify Database**, Postgres that is built into Netlify:
+PromptHouse keeps its data in Postgres on **Neon**. The free plan is enough to start.
+Netlify's own database isn't included in the team's current plan.
 
-- **It is created automatically on the first deploy,** because the repo depends on
-  `@netlify/database`. Netlify sets the connection (`NETLIFY_DB_URL`) by itself.
-  There is no database key to copy.
-- **Netlify applies the migrations in `netlify/database/migrations` on every deploy**,
-  before the deploy is published:
-  - the tables;
-  - the database functions;
-  - the 6 example prompts.
-  If a migration fails, the deploy fails and the live site stays as it was.
-- **Every deploy preview gets its own copy (branch) of the database.** Copies are
-  made from production, so they can contain customer emails. Keep preview links private
-  (Netlify → **Project configuration → Access & security → Visitor access**:
-  password-protect non-production deploys).
+1. Sign up at https://neon.tech (GitHub login works) → **Create project**:
+   - **Name:** `prompthouse`
+   - **Postgres version:** the default (17)
+   - **Region:** **AWS US East 2 (Ohio)**. Netlify runs the site's server code there,
+     and keeping the database next to it makes every page faster.
+2. On the project dashboard, click **Connect**:
+   - Turn **Connection pooling** **on**. The host name then contains `-pooler`.
+   - Copy the connection string:
+     `postgresql://…@ep-…-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require…`
+   - This is `DATABASE_URL`. **Secret: full database access.** Put it only in Netlify
+     (step 4), never in chat or a commit.
+3. That's all. The first production deploy creates the tables and the 6 example
+   prompts. Every later production deploy applies new migrations, before the site is
+   built. If one fails, the deploy fails and the live site stays as it was.
 
-> **Plan:** Netlify Database runs only on Netlify's **credit-based** plans, and an
-> active database uses credits (compute and data transfer; storage is free at the
-> moment). If the first deploy log says `database feature not available for this
-> account`, switch the team "Thunder" to a credit-based plan under **Team settings →
-> Billing**, then redeploy.
+> **Free plan notes:** the database sleeps after about 5 minutes without traffic.
+> The first page after a quiet period takes a second longer. That's normal. Neon's
+> free plan includes point-in-time restore for the last few hours (Neon → **Backup &
+> Restore**). For a busy store, a paid plan gives more compute and a longer restore
+> window.
 >
-> **Idle sleep:** the database sleeps after a few minutes without traffic. The first
-> page after a quiet period takes a moment longer. That is normal.
+> **Deploy previews** read the same production database (read-only in practice),
+> but never run migrations. Don't share preview links publicly: they show the same
+> data as the live site.
 
 **Session secret** (for step 4): login cookies are signed with `SESSION_SECRET`. Make
 one random value of 32 or more characters, for example in a terminal:
@@ -85,7 +88,7 @@ Start in **test mode** (the toggle at the top of the Stripe dashboard).
 1. **Developers → API keys:** copy the **Secret key** (`sk_test_…`). This is
    `STRIPE_SECRET_KEY`. **Secret.**
 2. **Developers → Webhooks → Add endpoint:**
-   - **Endpoint URL:** `https://prompthouse-vbji.netlify.app/api/webhooks/stripe`
+   - **Endpoint URL:** `https://prompthouseai.netlify.app/api/webhooks/stripe`
    - **Events:**
      - `checkout.session.completed`
      - `checkout.session.async_payment_succeeded`
@@ -96,10 +99,9 @@ Start in **test mode** (the toggle at the top of the Stripe dashboard).
 3. **Optional:** Stripe products and prices. Checkout works without them, because
    PromptHouse sends the price with each checkout. If you want named products in
    Stripe:
-   1. In `.env.local`, set `NETLIFY_DB_URL` to the production connection string
-      (Netlify → **Database** → **Connect**; only team Owners and Developers can see
-      it) and add your `sk_test_` key.
-   2. Run `npm run stripe:sync`. Then put `NETLIFY_DB_URL` back to your local database.
+   1. In `.env.local`, set `DATABASE_URL` to the Neon connection string (step 1) and
+      add your `sk_test_` key.
+   2. Run `npm run stripe:sync`. Then put `DATABASE_URL` back to your local database.
    3. Copy the printed Lifetime price ID into `STRIPE_LIFETIME_PRICE_ID`.
 4. **Settings → Branding:** add the logo and burgundy accent (`#9b2741`), so Checkout
    matches the site.
@@ -120,14 +122,14 @@ Start in **test mode** (the toggle at the top of the Stripe dashboard).
 
 ## 4. Netlify (the website)
 
-The project **prompthouse-vbji** already exists in your team "Thunder" (the name
+The project **prompthouseai** already exists in your team "Thunder" (the name
 `prompthouse` was taken on netlify.app). You can rename it under **Project
 configuration → General → Project details → Change project name**, or skip that
 and add your own domain in step 5.
 
 ### 4.1 Connect the GitHub repo (auto-deploys every push to `main`)
 
-1. https://app.netlify.com/projects/prompthouse-vbji
+1. https://app.netlify.com/projects/prompthouseai
 2. **Project configuration → Build & deploy → Continuous deployment → Link repository**
 3. Choose GitHub, authorize Netlify, and pick `tanzida999/prompthouse`, branch `main`.
 4. Build settings come from `netlify.toml` (`npm run build`, publish `.next`, Node 22).
@@ -141,6 +143,7 @@ redeploy**.
 
 | Key | Value | Contexts | Secret? |
 |-----|-------|----------|---------|
+| `DATABASE_URL` | step 1 (Neon pooled connection string) | All | **Yes** |
 | `SESSION_SECRET` | step 1 (random, 32+ characters) | All | **Yes** |
 | `RESEND_API_KEY` | step 2 | All | **Yes** |
 | `EMAIL_FROM` | step 2 | All | No |
@@ -150,8 +153,6 @@ redeploy**.
 | `NEXT_PUBLIC_SITE_URL` | only once you add a custom domain: `https://yourdomain.com` | **Production** only | No |
 
 Notes:
-- **Don't set `NETLIFY_DB_URL` yourself.** Netlify provides it for each deploy and
-  branch.
 - **Don't mark `NEXT_PUBLIC_SITE_URL` as secret.** It is public and built into the
   page code. Netlify's secret scanning would then fail the build.
 - **`NEXT_PUBLIC_SITE_URL` is optional on the netlify.app address.** Without it, the
@@ -163,9 +164,9 @@ Notes:
 ### 4.3 Deploy
 
 **Deploys → Trigger deploy → Clear cache and deploy project.** The first build takes
-about 2–4 minutes. The deploy log shows the database being created and the 2
-migrations being applied. When it says **Published**, open
-https://prompthouse-vbji.netlify.app.
+about 2–4 minutes. In the deploy log, look for `[db] applied 20261222000001_schema`
+and `[db] applied 20261222000002_seed` (later deploys say `[db] Up to date.`). When it says **Published**, open
+https://prompthouseai.netlify.app.
 
 **Deploy previews** (pull requests and other branches) are built automatically. Their
 `robots.txt` blocks search engines. Only production is indexable.
@@ -182,9 +183,9 @@ talking to the version they loaded when you deploy mid-visit.
    - **Netlify DNS:** switch your registrar's nameservers to the four Netlify shows.
      Easiest, and handles both `www` and the bare domain.
    - **Your own DNS provider:**
-     - Bare domain: an `ALIAS`/`ANAME` record to `prompthouse-vbji.netlify.app`, or
+     - Bare domain: an `ALIAS`/`ANAME` record to `prompthouseai.netlify.app`, or
        the `A` record IP Netlify shows.
-     - `www`: a `CNAME` to `prompthouse-vbji.netlify.app`.
+     - `www`: a `CNAME` to `prompthouseai.netlify.app`.
 3. Netlify issues the HTTPS certificate automatically (Let's Encrypt), usually within
    minutes. Set your preferred version (`www` or bare) as **Primary domain**; the other
    redirects to it.
@@ -206,10 +207,8 @@ talking to the version they loaded when you deploy mid-visit.
 2. `/robots.txt` allows crawling and `/sitemap.xml` lists the prompts (production only).
 3. **Login:** `/login` → the email arrives → the link logs you in → `/account`.
 4. **Make yourself admin** (after logging in once, which creates your profile):
-   - Netlify → your project → **Database** → table **profiles** → your row → set
-     `is_admin` to `true` → save. Or, from the repo, add a migration and push:
+   - Neon console → your project → **SQL Editor** → run:
      ```sql
-     -- netlify/database/migrations/20270101000000_make_admin.sql
      update profiles set is_admin = true where email = lower('you@example.com');
      ```
    - It takes effect on your next page load. Then `/admin` works for you, and everyone
@@ -238,13 +237,15 @@ talking to the version they loaded when you deploy mid-visit.
 | Symptom | Fix |
 |---------|-----|
 | Login link opens `localhost` or the wrong site | `NEXT_PUBLIC_SITE_URL` is wrong for that context. Fix it, then **redeploy** |
-| "Login isn't configured yet" | The database isn't connected: check the deploy log for the database step (step 1, plan) |
+| "Login isn't configured yet" | `DATABASE_URL` is missing in Netlify (step 4). Add it and redeploy |
+| Deploy log: `[db] DATABASE_URL is not set` or `Can't connect` | Add or fix `DATABASE_URL` (the **pooled** Neon string, step 1) for the Production context, then redeploy |
+| Deploy log: `database feature not available for this account` | Something re-added `@netlify/database` or a `netlify/database/` folder. Remove it: this project uses Neon |
 | Login link says "expired or already used" | Links work once, for 1 hour. Request a new one. If every link fails, `SESSION_SECRET` is missing or shorter than 32 characters |
 | "We couldn't send the email" | Check `RESEND_API_KEY` and `EMAIL_FROM` (must be on the verified domain) and Resend → Logs |
 | "Payments aren't configured yet" | `STRIPE_SECRET_KEY` is missing for this context |
 | Paid, but the prompt stays locked | Stripe → Webhooks → the endpoint → failed deliveries. A 400 means the signing secret doesn't match the key's mode (test vs live) |
 | Library is empty | The migrations didn't run (check the deploy log) or no prompt is published (`/admin`) |
-| Deploy fails with `error running migrations` | The log shows the database error. Fix it with a **new** migration; never edit one that was already deployed |
+| Deploy log: `[db] … failed:` or `was edited after being applied` | The log shows the database error. Fix it with a **new** migration; never edit one that was already applied |
 | Uploads fail | Netlify → **Logs → Functions** for `/api/admin/media`. Files are limited to 30 MB and jpeg, png, webp, avif, mp4 or webm |
 | Any 500 error | Netlify → **Logs → Functions** shows the server error |
 | A setting changed but nothing happened | Netlify only applies variables at build time. **Trigger deploy** |

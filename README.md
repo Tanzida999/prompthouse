@@ -5,10 +5,10 @@ Prompts that build award-level websites.
 ## Develop
 
 ```bash
-cp .env.example .env.local   # set NETLIFY_DB_URL and SESSION_SECRET at least
+cp .env.example .env.local   # set DATABASE_URL and SESSION_SECRET at least
 npm install
 npm run db:start             # local Postgres in Docker (port 54329)
-npm run db:migrate           # apply netlify/database/migrations (schema + 6 sample prompts)
+npm run db:migrate           # apply db/migrations (schema + 6 sample prompts)
 npm run dev                  # http://localhost:3000
 ```
 
@@ -17,12 +17,19 @@ npm run dev                  # http://localhost:3000
 
 See `CLAUDE.md` for the project rules.
 
-## Database (Netlify Database)
+## Database (Postgres on Neon)
 
-Postgres, built into Netlify. Migrations live in `netlify/database/migrations`
-(schema first, then the 6 sample prompts as a data migration). **Netlify applies
-them automatically on every deploy**; each deploy preview gets its own database
-branch. Never edit a migration that has been deployed: add a new one.
+Production uses a free [Neon](https://neon.tech) Postgres database, connected through
+the `DATABASE_URL` secret. Migrations live in `db/migrations`: schema first, then the
+6 sample prompts as a data migration.
+
+- **Production deploys apply pending migrations before building** (the build command
+  in `netlify.toml` runs `scripts/db-migrate.ts --deploy`). A failed migration fails
+  the deploy, and the live site stays as it was.
+- **Deploy previews skip migrations.** They read the production database, so a preview
+  that needs a new migration only works after it reaches production.
+- **Never edit a migration that has been applied.** It is checksummed and the build
+  fails. Add a new one instead.
 
 ```bash
 npm run test:db      # all migrations + 33 access/constraint checks in memory (no Docker needed)
@@ -79,8 +86,7 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 Everyone else — logged out or not — gets a 404. To make yourself an admin:
 
 1. Log in on the site once (this creates your profile).
-2. Run this SQL against the database (Netlify → your project → **Database** →
-   open the SQL console, or `psql` with the connection string):
+2. Run this SQL against the database (Neon console → your project → **SQL Editor**):
 
 ```sql
 update profiles
@@ -103,7 +109,7 @@ Every admin page, server action and route re-checks `is_admin` in the database.
 
 ## Deploy
 
-Step-by-step guide (Netlify, Netlify Database, Stripe, Resend, custom domain, launch checklist):
+Step-by-step guide (Netlify, Neon, Stripe, Resend, custom domain, launch checklist):
 [`docs/DEPLOY.md`](docs/DEPLOY.md).
 
 ## Testing

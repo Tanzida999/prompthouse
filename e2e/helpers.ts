@@ -8,7 +8,7 @@ export const APP_URL = "http://localhost:3100";
 export const MOCK_URL = "http://localhost:4010";
 
 /** Direct database access for setup/assertions. Local database only (see global-setup). */
-export const pool = new pg.Pool({ connectionString: process.env.NETLIFY_DB_URL, max: 4 });
+export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
 
 export async function sql<T = Record<string, unknown>>(text: string, params: unknown[] = []) {
   return (await pool.query(text, params)).rows as T[];

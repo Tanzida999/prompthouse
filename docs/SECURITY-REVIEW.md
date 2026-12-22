@@ -9,8 +9,8 @@ touches data. Every finding below was reproduced, then fixed and covered by a te
 
 ## 2026-12-22: backend change
 
-Supabase was replaced by **Netlify Database** (Postgres), **our own magic-link login**
-and **Netlify Blobs** for uploads. As decided, rule 2 moved from "Row Level Security
+Supabase was replaced by **Postgres on Neon** (connected over TLS with the `pg`
+driver), **our own magic-link login** and **Netlify Blobs** for uploads. As decided, rule 2 moved from "Row Level Security
 on every table" to **"only server code reaches the database"**:
 
 - The browser never talks to the database. The connection string is server-only
@@ -107,7 +107,7 @@ No critical or high findings. `npm audit --omit=dev` reports 0 vulnerabilities.
 - Per-user data is never inside a shared `"use cache"` scope.
 
 **Rule 2: only server code reaches the database**
-- `NETLIFY_DB_URL` and `SESSION_SECRET` are read only on the server, and are never
+- `DATABASE_URL` and `SESSION_SECRET` are read only on the server, and are never
   `NEXT_PUBLIC_*`.
 - The client bundles were checked: they contain no secrets, no connection string and
   no database code.
@@ -185,9 +185,10 @@ No critical or high findings. `npm audit --omit=dev` reports 0 vulnerabilities.
 - [ ] Consider a Stripe **restricted key** (Checkout Sessions, Customers, Products and Prices: write).
 - [ ] Set a strong `SESSION_SECRET` (`openssl rand -base64 32`), marked secret in Netlify.
       Changing it logs everyone out.
-- [ ] Netlify Database: check the backup / restore options on your plan. Deploy
-      previews get database branches that may contain copies of customer data:
-      limit who can open previews.
+- [ ] Neon: turn on 2FA, and check the restore window on your plan (Backup & Restore).
+      Deploy previews read the production database: limit who can open previews.
+- [ ] Migrations run only in production builds, under a lock, each in a transaction,
+      and applied ones are checksummed (`scripts/db-migrate.ts`).
 - [ ] Resend: verify the domain (SPF, DKIM) and add a DMARC record.
 - [ ] Replace every `[PLACEHOLDER]` in `src/content/legal.ts`.
 - [ ] After deploy, check the headers at securityheaders.com and run Lighthouse on the live URL.

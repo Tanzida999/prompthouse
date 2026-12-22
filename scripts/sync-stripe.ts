@@ -27,9 +27,9 @@ const need = (k: string) => {
 };
 
 const stripe = new Stripe(need("STRIPE_SECRET_KEY"));
-// Local: NETLIFY_DB_URL from .env.local. Production: run it with the
-// production connection string (Netlify UI → Database → Connect).
-const db = new pg.Pool({ connectionString: need("NETLIFY_DB_URL") });
+// Local: DATABASE_URL from .env.local. Production: run it with the Neon
+// connection string in DATABASE_URL.
+const db = new pg.Pool({ connectionString: need("DATABASE_URL") });
 const currency = siteConfig.currency;
 
 async function main() {

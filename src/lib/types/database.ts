@@ -1,4 +1,4 @@
-// Row types matching netlify/database/migrations. Keep in sync by hand.
+// Row types matching db/migrations. Keep in sync by hand.
 export type PromptType = "template" | "section" | "3d" | "motion";
 export type PromptTier = "free" | "premium";
 export type PromptTone = "dark" | "light";

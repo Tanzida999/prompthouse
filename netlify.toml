@@ -1,7 +1,9 @@
 # Netlify build settings. The Next.js runtime (@netlify/plugin-nextjs) is
 # installed automatically — don't add or pin it here.
+# Production deploys first apply pending db/migrations to the Neon database
+# (DATABASE_URL); previews skip that step. See scripts/db-migrate.ts.
 [build]
-  command = "npm run build"
+  command = "node scripts/db-migrate.ts --deploy && npm run build"
   publish = ".next"
 
 [build.environment]
