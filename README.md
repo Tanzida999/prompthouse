@@ -74,6 +74,11 @@ To remove access later, run the same query with `is_admin = false`.
 Every admin server action re-checks `is_admin` on the server, and RLS allows prompt
 writes only for admins.
 
+## Deploy
+
+Step-by-step guide (Netlify, Supabase, Stripe, Resend, custom domain, launch checklist):
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ## Testing
 
 Needs Docker and the local Supabase stack (`npm run db:start`) with `.env.local`
