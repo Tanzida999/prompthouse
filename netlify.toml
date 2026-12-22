@@ -1,0 +1,9 @@
+# Netlify build settings. The Next.js runtime (@netlify/plugin-nextjs) is
+# installed automatically — don't add or pin it here.
+[build]
+  command = "npm run build"
+  publish = ".next"
+
+[build.environment]
+  NODE_VERSION = "22"
+  NEXT_TELEMETRY_DISABLED = "1"

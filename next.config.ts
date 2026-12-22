@@ -4,8 +4,16 @@ import type { NextConfig } from "next";
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
 const supabaseIsLocal = supabaseUrl ? ["127.0.0.1", "localhost"].includes(supabaseUrl.hostname) : false;
 
+/**
+ * Public site URL (login links, Stripe return URLs, canonicals). Set
+ * NEXT_PUBLIC_SITE_URL for Production on Netlify; deploy previews and branch
+ * deploys fall back to their own Netlify URL so their links stay on them.
+ */
+const netlifyUrl = process.env.CONTEXT === "production" ? process.env.URL : process.env.DEPLOY_PRIME_URL;
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || netlifyUrl || "";
+
 const isDev = process.env.NODE_ENV !== "production";
-const siteIsHttps = (process.env.NEXT_PUBLIC_SITE_URL ?? "").startsWith("https://");
+const siteIsHttps = siteUrl.startsWith("https://");
 const supabaseOrigin = supabaseUrl?.origin ?? "";
 
 /**
@@ -44,6 +52,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  env: siteUrl ? { NEXT_PUBLIC_SITE_URL: siteUrl } : {},
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
