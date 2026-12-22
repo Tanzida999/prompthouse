@@ -12,7 +12,7 @@
  * Safe to run repeatedly.
  */
 import Stripe from "stripe";
-import { createClient } from "@supabase/supabase-js";
+import pg from "pg";
 import { siteConfig } from "../src/config/site.ts";
 import { ensurePrice, ensurePromptPrice, findProduct } from "../src/lib/stripe-catalog.ts";
 
@@ -27,27 +27,24 @@ const need = (k: string) => {
 };
 
 const stripe = new Stripe(need("STRIPE_SECRET_KEY"));
-const db = createClient(need("NEXT_PUBLIC_SUPABASE_URL"), need("SUPABASE_SERVICE_ROLE_KEY"), {
-  auth: { persistSession: false },
-});
+// Local: NETLIFY_DB_URL from .env.local. Production: run it with the
+// production connection string (Netlify UI → Database → Connect).
+const db = new pg.Pool({ connectionString: need("NETLIFY_DB_URL") });
 const currency = siteConfig.currency;
 
 async function main() {
   console.log(`Stripe sync (${dry ? "dry run" : "apply"}) — currency ${currency.toUpperCase()}\n`);
 
-  const { data: prompts, error } = await db
-    .from("prompts")
-    .select("id, title, short_description, price_cents, stripe_price_id")
-    .eq("is_published", true)
-    .eq("tier", "premium")
-    .order("sort_order");
-  if (error) throw error;
+  const { rows: prompts } = await db.query<{
+    id: string; title: string; short_description: string; price_cents: number; stripe_price_id: string | null;
+  }>(
+    "select id, title, short_description, price_cents, stripe_price_id from prompts where is_published and tier = 'premium' order by sort_order",
+  );
 
-  for (const p of prompts ?? []) {
+  for (const p of prompts) {
     const priceId = await ensurePromptPrice(stripe, p, currency, { dry, log: console.log });
     if (priceId && priceId !== p.stripe_price_id && !dry) {
-      const { error: e } = await db.from("prompts").update({ stripe_price_id: priceId }).eq("id", p.id);
-      if (e) throw e;
+      await db.query("update prompts set stripe_price_id = $1 where id = $2", [priceId, p.id]);
     }
   }
 
@@ -75,7 +72,9 @@ async function main() {
   console.log("\nDone.");
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+main()
+  .catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  })
+  .finally(() => db.end());

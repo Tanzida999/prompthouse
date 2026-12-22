@@ -3,7 +3,7 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * End-to-end suite. Runs against a PRODUCTION build (`next start`) plus a
  * local Stripe/Resend stand-in (e2e/mocks/server.ts), and the local
- * Supabase stack (`npm run db:start`). Nothing leaves your machine.
+ * database (`npm run db:start && npm run db:migrate`). Nothing leaves your machine.
  *
  *   npm run test:e2e        # build + run everything
  *   npx playwright test     # run again without rebuilding
@@ -56,6 +56,7 @@ export default defineConfig({
         RESEND_API_KEY: "re_e2e_local",
         RESEND_BASE_URL: MOCK_URL,
         EMAIL_FROM: "PromptHouse <hello@example.com>",
+        MEDIA_STORE: "local",
       },
     },
   ],

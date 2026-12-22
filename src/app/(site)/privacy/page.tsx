@@ -63,7 +63,7 @@ export default function PrivacyPage() {
       <h2 id="cookies">4. Cookies and local storage</h2>
       <ul>
         <li>
-          <strong>Login session cookies</strong> (set by Supabase Auth) keep you logged in. They’re strictly necessary
+          <strong>Login session cookie</strong> (<code>ph_session</code>) keeps you logged in. They’re strictly necessary
           and only set when you log in.
         </li>
         <li>
@@ -76,10 +76,9 @@ export default function PrivacyPage() {
       <h2 id="processors">5. Who processes your data</h2>
       <p>We use these providers, each under a data processing agreement:</p>
       <ul>
-        <li><strong>Supabase</strong> — database, login and file storage</li>
         <li><strong>Stripe</strong> — payments (Stripe is also an independent controller for payment data)</li>
         <li><strong>Resend</strong> — sending emails</li>
-        <li><strong>Netlify</strong> — hosting the website</li>
+        <li><strong>Netlify</strong> — hosting the website, the database and uploaded files</li>
       </ul>
       <p>
         Some of them process data outside your country (for example in the United States). Where required, transfers

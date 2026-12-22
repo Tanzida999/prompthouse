@@ -8,7 +8,7 @@ import { home } from "@/content/home";
 import { getProfile, requireUser } from "@/lib/auth";
 import { formatDate, formatPrice } from "@/lib/format";
 import { getPublishedPrompts } from "@/lib/prompts";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { LifetimeButton } from "@/components/home/LifetimeButton";
@@ -41,19 +41,27 @@ const statusLabel = { paid: "Paid", refunded: "Refunded", pending: "Pending" } a
 
 async function AccountContent() {
   const user = await requireUser("/account");
-  const supabase = await createClient();
-  const [profile, catalog, { data: purchases }] = await Promise.all([
+  const [profile, catalog, rows] = await Promise.all([
     getProfile(),
     getPublishedPrompts(),
-    // RLS limits this to the user's own rows; the filter is belt-and-braces.
-    supabase
-      .from("purchases")
-      .select("id, kind, amount_cents, currency, status, created_at, prompt:prompts(id, slug, title)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false }),
+    // Only this user's own purchases.
+    query<{
+      id: string; kind: string; amount_cents: number; currency: string; status: string; created_at: string;
+      prompt_id: string | null; prompt_slug: string | null; prompt_title: string | null;
+    }>(
+      `select pu.id, pu.kind, pu.amount_cents, pu.currency, pu.status, pu.created_at,
+              p.id as prompt_id, p.slug as prompt_slug, p.title as prompt_title
+         from purchases pu left join prompts p on p.id = pu.prompt_id
+        where pu.user_id = $1
+        order by pu.created_at desc`,
+      [user.id],
+    ),
   ]);
 
-  const history = purchases ?? [];
+  const history = rows.map((r) => ({
+    ...r,
+    prompt: r.prompt_id ? { id: r.prompt_id, slug: r.prompt_slug!, title: r.prompt_title! } : null,
+  }));
   const lifetime = Boolean(profile?.has_lifetime);
   const ownedIds = new Set(history.filter((p) => p.status === "paid" && p.prompt).map((p) => p.prompt!.id));
   const mine = lifetime

@@ -3,7 +3,7 @@ import type Stripe from "stripe";
 import { fulfillCheckoutSession, handleChargeRefunded, handleDisputeClosed } from "@/lib/fulfillment";
 import { serverEnv } from "@/lib/server-env";
 import { getStripe } from "@/lib/stripe";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { query, queryOne } from "@/lib/db";
 
 /**
  * Stripe webhook. Verifies the signature against the RAW body, then
@@ -24,8 +24,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
   }
 
-  const admin = createAdminClient();
-  const { data: seen } = await admin.from("stripe_events").select("id").eq("id", event.id).maybeSingle();
+  const seen = await queryOne("select 1 from stripe_events where id = $1", [event.id]);
   if (seen) return NextResponse.json({ received: true, duplicate: true });
 
   try {
@@ -42,7 +41,7 @@ export async function POST(request: NextRequest) {
         result = await handleDisputeClosed(event.data.object);
         break;
     }
-    await admin.from("stripe_events").upsert({ id: event.id, type: event.type }, { onConflict: "id", ignoreDuplicates: true });
+    await query("insert into stripe_events (id, type) values ($1, $2) on conflict (id) do nothing", [event.id, event.type]);
     return NextResponse.json({ received: true, result });
   } catch (err) {
     console.error(`[webhook] ${event.type} ${event.id} failed`, err);

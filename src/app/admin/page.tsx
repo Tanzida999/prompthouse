@@ -2,7 +2,8 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { typeLabels } from "@/lib/catalog";
 import { formatPrice } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
+import type { PromptTier, PromptType } from "@/lib/types/database";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { PublishToggle } from "@/components/admin/PublishToggle";
@@ -10,19 +11,20 @@ import { PublishToggle } from "@/components/admin/PublishToggle";
 export const metadata = { title: "Admin · Prompts" };
 
 export default async function AdminPromptsPage() {
-  const supabase = await createClient();
-  const [{ data: prompts }, { data: sales }] = await Promise.all([
-    supabase
-      .from("prompts")
-      .select("id, slug, title, type, tier, price_cents, stripe_price_id, is_published, sort_order, updated_at")
-      .order("sort_order")
-      .order("created_at", { ascending: false }),
-    supabase.from("purchases").select("prompt_id").eq("status", "paid").not("prompt_id", "is", null),
+  const [list, sales] = await Promise.all([
+    query<{
+      id: string; slug: string; title: string; type: PromptType; tier: PromptTier; price_cents: number;
+      stripe_price_id: string | null; is_published: boolean; sort_order: number; updated_at: string;
+    }>(
+      `select id, slug, title, type, tier, price_cents, stripe_price_id, is_published, sort_order, updated_at
+         from prompts order by sort_order, created_at desc`,
+    ),
+    query<{ prompt_id: string; n: number }>(
+      "select prompt_id, count(*)::int as n from purchases where status = 'paid' and prompt_id is not null group by prompt_id",
+    ),
   ]);
 
-  const salesCount = new Map<string, number>();
-  for (const s of sales ?? []) if (s.prompt_id) salesCount.set(s.prompt_id, (salesCount.get(s.prompt_id) ?? 0) + 1);
-  const list = prompts ?? [];
+  const salesCount = new Map(sales.map((s) => [s.prompt_id, s.n]));
 
   return (
     <>

@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 
 const schema = {
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
+  // Signs the login session cookie. 32+ random characters (openssl rand -base64 32).
+  SESSION_SECRET: z.string().min(32),
   STRIPE_SECRET_KEY: z.string().startsWith("sk_"),
   STRIPE_WEBHOOK_SECRET: z.string().startsWith("whsec_"),
   STRIPE_LIFETIME_PRICE_ID: z.string().startsWith("price_"),

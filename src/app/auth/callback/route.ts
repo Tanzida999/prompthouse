@@ -1,42 +1,38 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { isSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { createSession } from "@/lib/auth";
+import { isDatabaseConfigured } from "@/lib/db";
+import { consumeLoginToken } from "@/lib/magic-link";
 import { safeNext } from "@/lib/safe-redirect";
+import { isSessionConfigured } from "@/lib/session-token";
 
 const schema = z.object({
-  token_hash: z.string().min(10).max(512).optional(),
-  type: z.enum(["magiclink", "signup", "email", "invite"]).optional(),
-  code: z.string().min(10).max(512).optional(),
+  token: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   next: z.string().max(512).optional(),
 });
 
 /**
- * Magic-link landing. Supports our hashed-token links (from sendLoginLink)
- * and PKCE `code` links (if Supabase's own emails are ever used).
- * On success the session cookie is set and the user goes back to `next`.
+ * Magic-link landing: uses up the one-time token, starts a session (httpOnly
+ * cookie) and sends the user back to `next`. Invalid, used or expired links
+ * go back to /login with a friendly message.
  */
 export async function GET(request: NextRequest) {
-  const parsed = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
   const fail = NextResponse.redirect(new URL("/login?error=link", request.url));
-  if (!parsed.success) return fail;
+  fail.headers.set("Cache-Control", "private, no-store");
+  const parsed = schema.safeParse(Object.fromEntries(request.nextUrl.searchParams));
+  if (!parsed.success || !isDatabaseConfigured() || !isSessionConfigured()) return fail;
 
-  const { token_hash, type, code } = parsed.data;
-  if (!isSupabaseConfigured() || !((token_hash && type) || code)) return fail;
-  const next = safeNext(parsed.data.next);
-  const supabase = await createClient();
-
-  let ok = false;
-  if (token_hash && type) {
-    const { error } = await supabase.auth.verifyOtp({ token_hash, type });
-    ok = !error;
-  } else if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
-    ok = !error;
+  let user: { id: string } | null = null;
+  try {
+    user = await consumeLoginToken(parsed.data.token);
+  } catch (err) {
+    console.error("[auth] login link failed", (err as Error).message);
   }
-  if (!ok) return fail;
+  if (!user) return fail;
 
-  const res = NextResponse.redirect(new URL(next, request.url));
+  const session = await createSession(user);
+  const res = NextResponse.redirect(new URL(safeNext(parsed.data.next), request.url));
+  res.cookies.set(session.name, session.value, session.options);
   res.headers.set("Cache-Control", "private, no-store");
   return res;
 }

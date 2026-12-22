@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, fingerprint, loginAs, testEmail } from "./helpers";
+import { APP_URL, fingerprint, loginAs, sql, testEmail } from "./helpers";
 
 test.describe("admin", () => {
   test("non-admins get a 404", async ({ page }) => {
@@ -11,7 +11,7 @@ test.describe("admin", () => {
   test("create, publish and unlock a prompt", async ({ page, browser }) => {
     const email = testEmail("admin");
     const userId = await loginAs(page, email);
-    await admin.from("profiles").update({ is_admin: true }).eq("id", userId);
+    await sql("update profiles set is_admin = true where id = $1", [userId]);
 
     const slug = `e2e-prompt-${Date.now()}`;
     const body = `# E2E prompt\n\nThis line is the secret body of ${slug} and must only be shown to buyers.\n\nBuild a scroll-driven site.`;
@@ -40,5 +40,45 @@ test.describe("admin", () => {
     await expect(v.getByRole("heading", { level: 1, name: "E2E Aurora Prompt" })).toBeVisible();
     expect(await v.content()).not.toContain(fingerprint(body));
     await visitor.close();
+  });
+
+  test("uploads large media in chunks and serves byte ranges", async ({ page, request }) => {
+    const userId = await loginAs(page, testEmail("uploader"));
+    await sql("update profiles set is_admin = true where id = $1", [userId]);
+
+    // 9 MB "video": three chunks (4 MiB + 4 MiB + rest), deterministic bytes.
+    const size = 9 * 1000 * 1000;
+    const bytes = Buffer.alloc(size);
+    for (let i = 0; i < size; i++) bytes[i] = (i * 31 + 7) % 251;
+
+    await page.goto("/admin/prompts/new");
+    await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+      name: "preview.mp4",
+      mimeType: "video/mp4",
+      buffer: bytes,
+    });
+    const urlField = page.getByRole("textbox", { name: "Preview video (card hover)" });
+    await expect(urlField).toHaveValue(/^\/media\/prompts\/new\/preview_video-[0-9a-f-]{36}\.mp4$/, { timeout: 30_000 });
+    const url = await urlField.inputValue();
+
+    const full = await request.get(url);
+    expect(full.status()).toBe(200);
+    expect(full.headers()["content-type"]).toBe("video/mp4");
+    expect(Buffer.compare(await full.body(), bytes)).toBe(0);
+
+    const across = await request.get(url, { headers: { Range: "bytes=4194300-4194310" } });
+    expect(across.status()).toBe(206);
+    expect(across.headers()["content-range"]).toBe(`bytes 4194300-4194303/${size}`);
+    expect(Buffer.compare(await across.body(), bytes.subarray(4194300, 4194304))).toBe(0);
+
+    const tail = await request.get(url, { headers: { Range: "bytes=-10" } });
+    expect(tail.status()).toBe(206);
+    expect(Buffer.compare(await tail.body(), bytes.subarray(size - 10))).toBe(0);
+
+    // Nobody else can write chunks, and unknown keys are 404.
+    const chunkUrl = `/api/admin/media?key=${encodeURIComponent(url.slice("/media/".length))}&part=0`;
+    expect((await request.post(chunkUrl, { data: "x" })).status()).toBe(403); // no Origin: cross-site check
+    expect((await request.post(chunkUrl, { data: "x", headers: { Origin: APP_URL } })).status()).toBe(404); // not an admin
+    expect((await request.get("/media/prompts/new/thumbnail-00000000-0000-0000-0000-000000000000.png")).status()).toBe(404);
   });
 });

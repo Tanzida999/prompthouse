@@ -1,6 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { queryOne } from "@/lib/db";
 
 /**
  * Fixed-window rate limit stored in Postgres (works across serverless instances).
@@ -10,14 +10,15 @@ import { createAdminClient } from "@/lib/supabase/admin";
 export async function rateLimit(key: string, limit: number, windowSeconds: number) {
   // Store only a one-way hash: keys contain IP addresses and emails.
   const hashed = createHash("sha256").update(key).digest("base64url");
-  const { data, error } = await createAdminClient().rpc("check_rate_limit", {
-    p_key: hashed,
-    p_limit: limit,
-    p_window_seconds: windowSeconds,
-  });
-  if (error) {
-    console.error("[rate-limit] check failed", error.message);
+  try {
+    const row = await queryOne<{ allowed: boolean }>("select check_rate_limit($1, $2, $3) as allowed", [
+      hashed,
+      limit,
+      windowSeconds,
+    ]);
+    return row?.allowed === true;
+  } catch (err) {
+    console.error("[rate-limit] check failed", (err as Error).message);
     return true;
   }
-  return data === true;
 }

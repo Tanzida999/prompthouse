@@ -1,4 +1,4 @@
-# Deploying PromptHouse (Netlify + Supabase + Stripe + Resend)
+# Deploying PromptHouse (Netlify + Netlify Database + Stripe + Resend)
 
 Plan on about an hour the first time. Do the steps in order: each one produces
 values the next one needs. Every **secret** goes straight into the service's
@@ -9,81 +9,50 @@ commit or a file other than your own `.env.local`.
 |-------|----------------|
 | Code | GitHub `tanzida999/prompthouse` (branch `main`) |
 | Website | Netlify project **prompthouse-vbji** → https://prompthouse-vbji.netlify.app |
-| Database, login, file storage | Supabase project **PromptHouse** |
+| Database | Netlify Database (Postgres), created automatically on the first deploy |
+| Uploaded media | Netlify Blobs (store `prompt-media`), created automatically |
+| Login | Built into the app: magic links by email, sessions in the database |
 | Payments | Stripe (test mode first, then live) |
 | Email (login links, receipts) | Resend |
 
 ---
 
-## 1. Supabase (database + login)
+## 1. Database (nothing to set up by hand)
 
-### 1.1 Create the project
+PromptHouse uses **Netlify Database**, Postgres that is built into Netlify:
 
-1. https://supabase.com/dashboard → **New project** in your organization.
-   - **Name:** `PromptHouse`.
-   - **Region:** **East US (Ohio) `us-east-2`**. Netlify runs the site's server code
-     there by default, and keeping the database next to it makes every page faster.
-   - **Database password:** generate one and store it in your password manager.
-2. Wait until the project shows **Healthy**.
+- **It is created automatically on the first deploy,** because the repo depends on
+  `@netlify/database`. Netlify sets the connection (`NETLIFY_DB_URL`) by itself.
+  There is no database key to copy.
+- **Netlify applies the migrations in `netlify/database/migrations` on every deploy**,
+  before the deploy is published:
+  - the tables;
+  - the database functions;
+  - the 6 example prompts.
+  If a migration fails, the deploy fails and the live site stays as it was.
+- **Every deploy preview gets its own copy (branch) of the database.** Copies are
+  made from production, so they can contain customer emails. Keep preview links private
+  (Netlify → **Project configuration → Access & security → Visitor access**:
+  password-protect non-production deploys).
 
-> **Free plan limit:** each person can own 2 active free projects. If you already
-> have 2, pause one (Project → Settings → General → Pause project) or upgrade the
-> organization to Pro.
+> **Plan:** Netlify Database runs only on Netlify's **credit-based** plans, and an
+> active database uses credits (compute and data transfer; storage is free at the
+> moment). If the first deploy log says `database feature not available for this
+> account`, switch the team "Thunder" to a credit-based plan under **Team settings →
+> Billing**, then redeploy.
 >
-> **Free projects pause after about a week without traffic,** which would take the
-> store offline. For a real store, the Pro plan (about $25/month) avoids this and
-> adds daily backups.
+> **Idle sleep:** the database sleeps after a few minutes without traffic. The first
+> page after a quiet period takes a moment longer. That is normal.
 
-### 1.2 Create the tables and the 6 example prompts
-
-Easiest: tell Claude the project name. Claude applies the 4 migrations and the seed
-with the Supabase connector. Or do it yourself from this repo:
+**Session secret** (for step 4): login cookies are signed with `SESSION_SECRET`. Make
+one random value of 32 or more characters, for example in a terminal:
 
 ```bash
-npx supabase login
+openssl rand -base64 32
 ```
 
-```bash
-npx supabase link --project-ref <your-project-ref>
-```
-
-```bash
-npm run db:push
-```
-
-Then open **SQL Editor**, paste the contents of `supabase/seed.sql`, and click **Run**.
-This adds the 6 example prompts. Skip it if you'll add your own prompts in `/admin`.
-
-Check: **Table Editor** shows `profiles`, `prompts`, `prompt_contents`, `purchases`,
-`email_signups`, `stripe_events` and `rate_limits`, each marked **RLS enabled**.
-**Storage** shows the `prompt-media` bucket.
-
-### 1.3 Login settings
-
-**Authentication → URL Configuration:**
-
-- **Site URL:** `https://prompthouse-vbji.netlify.app` (your own domain later; see step 5)
-- **Redirect URLs** (add all three):
-  - `https://prompthouse-vbji.netlify.app/auth/callback`
-  - `https://*--prompthouse-vbji.netlify.app/auth/callback` (deploy previews)
-  - `http://localhost:3000/auth/callback` (local development)
-
-**Authentication → Sign In / Providers → Email:**
-
-- Keep **Email** enabled and **Confirm email** on.
-
-PromptHouse sends its own branded login emails through Resend, so Supabase's
-built-in email sender isn't used. You don't need to configure SMTP.
-
-### 1.4 Copy the keys (for step 4)
-
-**Project Settings → API Keys:**
-
-| Netlify variable | Supabase value |
-|------------------|----------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Project URL (`https://<ref>.supabase.co`) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | `anon` key (or the `sb_publishable_…` key) |
-| `SUPABASE_SERVICE_ROLE_KEY` | `service_role` key (or the `sb_secret_…` key). **Secret: full database access** |
+or with a password manager's generator (40+ characters, letters and digits). Keep it
+only in Netlify. Changing it later logs everyone out.
 
 ---
 
@@ -127,8 +96,10 @@ Start in **test mode** (the toggle at the top of the Stripe dashboard).
 3. **Optional:** Stripe products and prices. Checkout works without them, because
    PromptHouse sends the price with each checkout. If you want named products in
    Stripe:
-   1. Point `.env.local` at the hosted Supabase project and add your `sk_test_` key.
-   2. Run `npm run stripe:sync`.
+   1. In `.env.local`, set `NETLIFY_DB_URL` to the production connection string
+      (Netlify → **Database** → **Connect**; only team Owners and Developers can see
+      it) and add your `sk_test_` key.
+   2. Run `npm run stripe:sync`. Then put `NETLIFY_DB_URL` back to your local database.
    3. Copy the printed Lifetime price ID into `STRIPE_LIFETIME_PRICE_ID`.
 4. **Settings → Branding:** add the logo and burgundy accent (`#9b2741`), so Checkout
    matches the site.
@@ -170,9 +141,7 @@ redeploy**.
 
 | Key | Value | Contexts | Secret? |
 |-----|-------|----------|---------|
-| `NEXT_PUBLIC_SUPABASE_URL` | step 1.4 | All | No (public) |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | step 1.4 | All | No (public) |
-| `SUPABASE_SERVICE_ROLE_KEY` | step 1.4 | All | **Yes** |
+| `SESSION_SECRET` | step 1 (random, 32+ characters) | All | **Yes** |
 | `RESEND_API_KEY` | step 2 | All | **Yes** |
 | `EMAIL_FROM` | step 2 | All | No |
 | `STRIPE_SECRET_KEY` | step 3: test key; live key for Production when going live | per context | **Yes** |
@@ -181,18 +150,22 @@ redeploy**.
 | `NEXT_PUBLIC_SITE_URL` | only once you add a custom domain: `https://yourdomain.com` | **Production** only | No |
 
 Notes:
-- **Don't mark the `NEXT_PUBLIC_` values as secret.** They're meant to be public and
-  are built into the page code. Netlify's secret scanning would then fail the build.
+- **Don't set `NETLIFY_DB_URL` yourself.** Netlify provides it for each deploy and
+  branch.
+- **Don't mark `NEXT_PUBLIC_SITE_URL` as secret.** It is public and built into the
+  page code. Netlify's secret scanning would then fail the build.
 - **`NEXT_PUBLIC_SITE_URL` is optional on the netlify.app address.** Without it, the
   site uses Netlify's own URL for each deploy, so login links on a deploy preview point
   at that preview.
-- **Never set `STRIPE_API_BASE` or `RESEND_BASE_URL`.** They exist only for the
-  automated tests.
+- **Never set `STRIPE_API_BASE`, `RESEND_BASE_URL` or `MEDIA_STORE`.** They exist only
+  for the automated tests.
 
 ### 4.3 Deploy
 
 **Deploys → Trigger deploy → Clear cache and deploy project.** The first build takes
-about 2–4 minutes. When it says **Published**, open https://prompthouse-vbji.netlify.app.
+about 2–4 minutes. The deploy log shows the database being created and the 2
+migrations being applied. When it says **Published**, open
+https://prompthouse-vbji.netlify.app.
 
 **Deploy previews** (pull requests and other branches) are built automatically. Their
 `robots.txt` blocks search engines. Only production is indexable.
@@ -217,7 +190,6 @@ talking to the version they loaded when you deploy mid-visit.
    redirects to it.
 4. Then update everything that knows the URL:
    - Netlify: `NEXT_PUBLIC_SITE_URL=https://yourdomain.com` (Production).
-   - Supabase: Site URL and redirect URLs (step 1.3) → the new domain.
    - Stripe: edit the webhook endpoint URL (step 3.2) → the new domain.
    - Redeploy.
 
@@ -233,11 +205,15 @@ talking to the version they loaded when you deploy mid-visit.
    legal pages.
 2. `/robots.txt` allows crawling and `/sitemap.xml` lists the prompts (production only).
 3. **Login:** `/login` → the email arrives → the link logs you in → `/account`.
-4. **Make yourself admin:** in Supabase **SQL Editor**, run
-   ```sql
-   update public.profiles set is_admin = true where email = lower('you@example.com');
-   ```
-   Then `/admin` works for you, and everyone else gets a 404.
+4. **Make yourself admin** (after logging in once, which creates your profile):
+   - Netlify → your project → **Database** → table **profiles** → your row → set
+     `is_admin` to `true` → save. Or, from the repo, add a migration and push:
+     ```sql
+     -- netlify/database/migrations/20270101000000_make_admin.sql
+     update profiles set is_admin = true where email = lower('you@example.com');
+     ```
+   - It takes effect on your next page load. Then `/admin` works for you, and everyone
+     else gets a 404.
 5. **Free prompt:** `/free` with another address → the email → the prompt is unlocked.
 6. **Test purchase** (test mode):
    - Buy a prompt with card `4242 4242 4242 4242`, any future date, any CVC.
@@ -251,7 +227,9 @@ talking to the version they loaded when you deploy mid-visit.
 10. Google Search Console → add the domain → submit `https://yourdomain.com/sitemap.xml`.
 11. Go live with Stripe (step 3, "Going live"), then repeat the purchase test with a
     real card and refund it.
-12. Turn on 2FA for Netlify, Supabase, Stripe, Resend, GitHub and your domain registrar.
+12. Turn on 2FA for Netlify, Stripe, Resend, GitHub and your domain registrar.
+13. **Upload test:** in `/admin`, upload a thumbnail and a short video to a prompt.
+    Both preview and play on the prompt page.
 
 ---
 
@@ -260,11 +238,13 @@ talking to the version they loaded when you deploy mid-visit.
 | Symptom | Fix |
 |---------|-----|
 | Login link opens `localhost` or the wrong site | `NEXT_PUBLIC_SITE_URL` is wrong for that context. Fix it, then **redeploy** |
-| "Login isn't configured yet" | The Supabase variables are missing. Add them, then redeploy |
+| "Login isn't configured yet" | The database isn't connected: check the deploy log for the database step (step 1, plan) |
+| Login link says "expired or already used" | Links work once, for 1 hour. Request a new one. If every link fails, `SESSION_SECRET` is missing or shorter than 32 characters |
 | "We couldn't send the email" | Check `RESEND_API_KEY` and `EMAIL_FROM` (must be on the verified domain) and Resend → Logs |
 | "Payments aren't configured yet" | `STRIPE_SECRET_KEY` is missing for this context |
 | Paid, but the prompt stays locked | Stripe → Webhooks → the endpoint → failed deliveries. A 400 means the signing secret doesn't match the key's mode (test vs live) |
-| Library is empty | The seed wasn't run (step 1.2) or no prompt is published (`/admin`) |
-| Uploaded images don't show | `NEXT_PUBLIC_SUPABASE_URL` must be set **before** the build. Redeploy after setting it |
+| Library is empty | The migrations didn't run (check the deploy log) or no prompt is published (`/admin`) |
+| Deploy fails with `error running migrations` | The log shows the database error. Fix it with a **new** migration; never edit one that was already deployed |
+| Uploads fail | Netlify → **Logs → Functions** for `/api/admin/media`. Files are limited to 30 MB and jpeg, png, webp, avif, mp4 or webm |
 | Any 500 error | Netlify → **Logs → Functions** shows the server error |
 | A setting changed but nothing happened | Netlify only applies variables at build time. **Trigger deploy** |

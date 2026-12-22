@@ -1,9 +1,11 @@
 -- =====================================================================
 -- Seed: 6 sample prompts (1 free, 5 premium). Safe to re-run.
+-- Shipped as a migration so every environment starts with a catalog;
+-- unpublish or edit them in /admin.
 -- Thumbnails point at /public/seed/*.svg; upload real media via /admin.
 -- =====================================================================
 
-insert into public.prompts
+insert into prompts
   (slug, title, short_description, long_description, type, tier, tone, tags, tools, price_cents, thumbnail_url, is_published, sort_order)
 values
 (
@@ -77,7 +79,7 @@ on conflict (slug) do nothing;
 -- ---------------------------------------------------------------------
 -- Prompt bodies (secret)
 -- ---------------------------------------------------------------------
-insert into public.prompt_contents (prompt_id, body)
+insert into prompt_contents (prompt_id, body)
 select p.id, b.body
 from (values
 ('velvet-scroll-hero', $prompt$You are a senior creative developer. Build a scroll-driven hero section called "Velvet" for my existing Next.js (App Router, TypeScript, Tailwind) project.
@@ -249,5 +251,5 @@ Deliver the project, the content file, and a README on swapping fonts and colour
 
 Deliver the component, an example page and a short README on tuning plane speeds.$prompt$)
 ) as b(slug, body)
-join public.prompts p on p.slug = b.slug
+join prompts p on p.slug = b.slug
 on conflict (prompt_id) do nothing;

@@ -2,26 +2,34 @@
 
 import { useId, useRef, useState } from "react";
 import { Upload, X } from "lucide-react";
-import { createUploadUrl } from "@/app/admin/actions";
+import { finishUpload, startUpload } from "@/app/admin/actions";
 import { MEDIA_FIELDS, MEDIA_MAX_BYTES, type MediaField } from "@/lib/admin-schema";
 import { cn } from "@/lib/cn";
 
 type Status = { kind: "idle" } | { kind: "uploading"; pct: number } | { kind: "done" } | { kind: "error"; message: string };
 
-/** PUTs the file to the signed Storage URL with XHR so we get upload progress events. */
-function putWithProgress(url: string, file: File, onProgress: (pct: number) => void) {
+/** POSTs one chunk with XHR so we get upload progress events. */
+function postChunk(url: string, chunk: Blob, onProgress: (loaded: number) => void) {
   return new Promise<void>((resolve, reject) => {
-    const body = new FormData();
-    body.append("cacheControl", "3600");
-    body.append("", file);
     const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("x-upsert", "false");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = (e) => onProgress(e.loaded);
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`HTTP ${xhr.status}`)));
     xhr.onerror = () => reject(new Error("network"));
-    xhr.send(body);
+    xhr.send(chunk);
   });
+}
+
+/** Uploads a file in chunks (Netlify caps request bodies at ~6 MB). */
+async function uploadInChunks(key: string, chunkSize: number, file: File, onProgress: (pct: number) => void) {
+  const parts = Math.ceil(file.size / chunkSize);
+  for (let part = 0; part < parts; part++) {
+    const start = part * chunkSize;
+    const chunk = file.slice(start, Math.min(file.size, start + chunkSize));
+    const url = `/api/admin/media?key=${encodeURIComponent(key)}&part=${part}`;
+    await postChunk(url, chunk, (loaded) => onProgress(Math.round(((start + loaded) / file.size) * 100)));
+  }
 }
 
 export function MediaUpload({
@@ -54,10 +62,12 @@ export function MediaUpload({
     }
     setStatus({ kind: "uploading", pct: 0 });
     try {
-      const res = await createUploadUrl({ field, promptKey, contentType: file.type, size: file.size });
-      if ("error" in res) throw new Error(res.error);
-      await putWithProgress(res.signedUrl, file, (pct) => setStatus({ kind: "uploading", pct }));
-      setValue(res.publicUrl);
+      const started = await startUpload({ field, promptKey, contentType: file.type, size: file.size });
+      if ("error" in started) throw new Error(started.error);
+      await uploadInChunks(started.key, started.chunkSize, file, (pct) => setStatus({ kind: "uploading", pct }));
+      const done = await finishUpload({ key: started.key });
+      if ("error" in done) throw new Error(done.error);
+      setValue(done.url);
       setStatus({ kind: "done" });
     } catch (err) {
       const message = err instanceof Error && !/^HTTP|network/.test(err.message) ? err.message : "Upload failed. Please try again.";

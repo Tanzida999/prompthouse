@@ -1,13 +1,13 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { createPublicClient } from "@/lib/supabase/public";
+import { isDatabaseConfigured, query } from "@/lib/db";
 import { PUBLIC_PROMPT_COLUMNS, type PublicPrompt } from "@/lib/catalog";
 
 /**
  * Public catalog reads. Cached for 60s and tagged so admin edits can
- * refresh them instantly with updateTag("prompts"). Uses the anonymous,
- * cookie-less client: these results are identical for every visitor and
- * never include prompt text.
+ * refresh them instantly with updateTag("prompts"). These results are
+ * identical for every visitor and select only public columns (never the
+ * prompt text), so they're safe in a shared cache.
  */
 const CATALOG_LIFE = { stale: 300, revalidate: 60, expire: 60 * 60 * 24 } as const;
 
@@ -16,19 +16,15 @@ export async function getPublishedPrompts(): Promise<PublicPrompt[]> {
   cacheLife(CATALOG_LIFE);
   cacheTag("prompts");
 
-  const supabase = createPublicClient();
-  if (!supabase) return [];
-  const { data, error } = await supabase
-    .from("prompts")
-    .select(PUBLIC_PROMPT_COLUMNS)
-    .eq("is_published", true)
-    .order("sort_order", { ascending: true })
-    .order("created_at", { ascending: false });
-  if (error) {
-    console.error("[catalog] list failed", error.message);
+  if (!isDatabaseConfigured()) return [];
+  try {
+    return await query<PublicPrompt>(
+      `select ${PUBLIC_PROMPT_COLUMNS} from prompts where is_published order by sort_order asc, created_at desc`,
+    );
+  } catch (err) {
+    console.error("[catalog] list failed", (err as Error).message);
     return [];
   }
-  return data;
 }
 
 export async function getPromptBySlug(slug: string): Promise<PublicPrompt | null> {
@@ -36,16 +32,17 @@ export async function getPromptBySlug(slug: string): Promise<PublicPrompt | null
   cacheLife(CATALOG_LIFE);
   cacheTag("prompts", `prompt:${slug}`);
 
-  const supabase = createPublicClient();
-  if (!supabase) return null;
-  const { data, error } = await supabase
-    .from("prompts")
-    .select(PUBLIC_PROMPT_COLUMNS)
-    .eq("slug", slug)
-    .eq("is_published", true)
-    .maybeSingle();
-  if (error) console.error("[catalog] get failed", error.message);
-  return data ?? null;
+  if (!isDatabaseConfigured()) return null;
+  try {
+    const rows = await query<PublicPrompt>(
+      `select ${PUBLIC_PROMPT_COLUMNS} from prompts where slug = $1 and is_published`,
+      [slug],
+    );
+    return rows[0] ?? null;
+  } catch (err) {
+    console.error("[catalog] get failed", (err as Error).message);
+    return null;
+  }
 }
 
 export async function getNewestPrompts(limit = 6) {

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import Stripe from "stripe";
-import { admin, loginAs, promptBySlug, testEmail } from "./helpers";
+import { sql, loginAs, promptBySlug, testEmail } from "./helpers";
 
 const WEBHOOK_SECRET = "whsec_e2e_local_test_secret"; // same as playwright.config.ts
 const signer = new Stripe("sk_test_signer");
@@ -55,10 +55,11 @@ test.describe("security", () => {
     const userId = await loginAs(page, testEmail("dispute"));
     const prompt = await promptBySlug("orbit-product-scene");
     const pi = `pi_e2e_${Date.now()}`;
-    await admin.from("purchases").insert({
-      user_id: userId, prompt_id: prompt.id, kind: "single", status: "paid",
-      stripe_session_id: `cs_test_e2e_${Date.now()}`, stripe_payment_intent: pi, amount_cents: 2900, currency: "usd",
-    });
+    await sql(
+      `insert into purchases (user_id, prompt_id, kind, status, stripe_session_id, stripe_payment_intent, amount_cents, currency)
+       values ($1, $2, 'single', 'paid', $3, $4, 2900, 'usd')`,
+      [userId, prompt.id, `cs_test_e2e_${Date.now()}`, pi],
+    );
     await page.goto("/library/orbit-product-scene");
     await expect(page.getByLabel(`Prompt text for ${prompt.title}`)).toBeVisible();
 

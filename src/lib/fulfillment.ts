@@ -4,7 +4,7 @@ import { z } from "zod";
 import { siteConfig } from "@/config/site";
 import { sendEmail } from "@/lib/email";
 import { formatDate, formatPrice } from "@/lib/format";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { pgCode, queryOne, transaction } from "@/lib/db";
 import { ReceiptEmail } from "@/emails/ReceiptEmail";
 import type { Currency } from "@/config/site";
 
@@ -35,40 +35,40 @@ export async function fulfillCheckoutSession(session: Stripe.Checkout.Session) {
   const { kind, user_id } = meta.data;
   const prompt_id = meta.data.kind === "single" ? meta.data.prompt_id : null;
 
-  const admin = createAdminClient();
-  const { data: inserted, error } = await admin
-    .from("purchases")
-    .upsert(
-      {
-        user_id,
-        prompt_id,
-        kind,
-        stripe_session_id: session.id,
-        stripe_payment_intent: idOf(session.payment_intent),
-        amount_cents: session.amount_total ?? 0,
-        currency: (session.currency ?? siteConfig.currency).toLowerCase(),
-        status: "paid",
-      },
-      { onConflict: "stripe_session_id", ignoreDuplicates: true },
-    )
-    .select("id")
-    .maybeSingle();
-
-  if (error) {
+  let inserted: boolean;
+  try {
+    inserted = await transaction(async (tx) => {
+      const rows = await tx.query(
+        `insert into purchases
+           (user_id, prompt_id, kind, stripe_session_id, stripe_payment_intent, amount_cents, currency, status)
+         values ($1, $2, $3, $4, $5, $6, $7, 'paid')
+         on conflict (stripe_session_id) do nothing
+         returning id`,
+        [
+          user_id,
+          prompt_id,
+          kind,
+          session.id,
+          idOf(session.payment_intent),
+          session.amount_total ?? 0,
+          (session.currency ?? siteConfig.currency).toLowerCase(),
+        ],
+      );
+      if (rows.length && kind === "lifetime") {
+        await tx.query("update profiles set has_lifetime = true where id = $1", [user_id]);
+      }
+      return rows.length > 0;
+    });
+  } catch (err) {
     // 23505 on the "one active purchase per prompt" index: the user already
     // owns it (e.g. paid twice in two tabs). Access is intact; flag for a refund.
-    if (error.code === "23505") {
+    if (pgCode(err) === "23505") {
       console.warn(`[fulfill] duplicate active purchase for ${user_id} (${session.id}) — consider refunding`);
       return { status: "duplicate_owned" as const };
     }
-    throw new Error(`purchase insert failed: ${error.message}`);
+    throw new Error(`purchase insert failed: ${(err as Error).message}`);
   }
   if (!inserted) return { status: "already_fulfilled" as const };
-
-  if (kind === "lifetime") {
-    const { error: e } = await admin.from("profiles").update({ has_lifetime: true }).eq("id", user_id);
-    if (e) throw new Error(`lifetime update failed: ${e.message}`);
-  }
 
   // Receipt — failures are logged, never fail the webhook (purchase is saved).
   try {
@@ -90,17 +90,15 @@ async function sendReceipt({
   user_id: string;
   prompt_id: string | null;
 }) {
-  const admin = createAdminClient();
-  const [{ data: profile }, promptRes] = await Promise.all([
-    admin.from("profiles").select("email").eq("id", user_id).single(),
+  const [profile, prompt] = await Promise.all([
+    queryOne<{ email: string }>("select email from profiles where id = $1", [user_id]),
     prompt_id
-      ? admin.from("prompts").select("title, slug").eq("id", prompt_id).single()
-      : Promise.resolve({ data: null }),
+      ? queryOne<{ title: string; slug: string }>("select title, slug from prompts where id = $1", [prompt_id])
+      : Promise.resolve(null),
   ]);
   const to = profile?.email || session.customer_details?.email;
   if (!to) return;
 
-  const prompt = promptRes.data;
   const itemName = kind === "lifetime" ? "PromptHouse Lifetime" : (prompt?.title ?? "Prompt");
   const openUrl = new URL(kind === "lifetime" || !prompt ? "/library" : `/library/${prompt.slug}#prompt`, siteConfig.url).toString();
   const currency = (session.currency ?? siteConfig.currency) as Currency;
@@ -142,25 +140,24 @@ export async function handleDisputeClosed(dispute: Stripe.Dispute) {
 
 /** Marks the purchases of a payment as refunded and recomputes Lifetime. Idempotent. */
 async function revokeAccess(paymentIntentId: string) {
-  const admin = createAdminClient();
-  const { data: rows, error } = await admin
-    .from("purchases")
-    .update({ status: "refunded" })
-    .eq("stripe_payment_intent", paymentIntentId)
-    .eq("status", "paid")
-    .select("user_id, kind");
-  if (error) throw new Error(`refund update failed: ${error.message}`);
-
-  // Recompute has_lifetime from remaining paid lifetime purchases.
-  for (const row of rows ?? []) {
-    if (row.kind !== "lifetime") continue;
-    const { count } = await admin
-      .from("purchases")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", row.user_id)
-      .eq("kind", "lifetime")
-      .eq("status", "paid");
-    await admin.from("profiles").update({ has_lifetime: (count ?? 0) > 0 }).eq("id", row.user_id);
-  }
-  return { status: rows?.length ? ("refunded" as const) : ("no_match" as const) };
+  const rows = await transaction(async (tx) => {
+    const updated = await tx.query<{ user_id: string; kind: string }>(
+      `update purchases set status = 'refunded'
+        where stripe_payment_intent = $1 and status = 'paid'
+        returning user_id, kind`,
+      [paymentIntentId],
+    );
+    // Recompute has_lifetime from remaining paid lifetime purchases.
+    for (const row of updated) {
+      if (row.kind !== "lifetime") continue;
+      await tx.query(
+        `update profiles set has_lifetime = exists (
+           select 1 from purchases where user_id = $1 and kind = 'lifetime' and status = 'paid'
+         ) where id = $1`,
+        [row.user_id],
+      );
+    }
+    return updated;
+  });
+  return { status: rows.length ? ("refunded" as const) : ("no_match" as const) };
 }

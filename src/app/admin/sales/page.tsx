@@ -1,6 +1,6 @@
 import { siteConfig, type Currency } from "@/config/site";
 import { formatDate, formatPrice } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { Badge } from "@/components/ui/Badge";
 
 export const metadata = { title: "Admin · Sales" };
@@ -10,14 +10,22 @@ const DAY = 24 * 60 * 60 * 1000;
 const isWithinDays = (iso: string, days: number) => Date.now() - new Date(iso).getTime() < days * DAY;
 
 export default async function AdminSalesPage() {
-  const supabase = await createClient();
-  // Admins can read every purchase (RLS). Fine for a catalogue-sized shop;
-  // move the aggregates into SQL if this ever grows past a few thousand rows.
-  const { data } = await supabase
-    .from("purchases")
-    .select("id, kind, amount_cents, currency, status, created_at, prompt:prompts(title), buyer:profiles(email)")
-    .order("created_at", { ascending: false });
-  const rows = (data ?? []).filter((r) => r.kind !== "free");
+  // Fine for a catalogue-sized shop; move the aggregates into SQL if this
+  // ever grows past a few thousand rows.
+  const data = await query<{
+    id: string; kind: string; amount_cents: number; currency: string; status: string; created_at: string;
+    prompt_title: string | null; buyer_email: string | null;
+  }>(
+    `select pu.id, pu.kind, pu.amount_cents, pu.currency, pu.status, pu.created_at,
+            p.title as prompt_title, u.email as buyer_email
+       from purchases pu
+       left join prompts p on p.id = pu.prompt_id
+       left join profiles u on u.id = pu.user_id
+      order by pu.created_at desc`,
+  );
+  const rows = data
+    .filter((r) => r.kind !== "free")
+    .map((r) => ({ ...r, prompt: r.prompt_title ? { title: r.prompt_title } : null, buyer: r.buyer_email ? { email: r.buyer_email } : null }));
 
   const sum = (list: typeof rows) => list.reduce((n, r) => n + r.amount_cents, 0);
   const paid = rows.filter((r) => r.status === "paid");

@@ -24,5 +24,5 @@ export function LoginEmail({ url, intro }: { url: string; intro?: string }) {
 }
 
 export default function Preview() {
-  return <LoginEmail url="https://prompthouse.netlify.app/auth/callback?token_hash=preview&type=magiclink" />;
+  return <LoginEmail url="https://prompthouse.netlify.app/auth/callback?token=preview" />;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, fingerprint, loginAs, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
+import { sql, fingerprint, loginAs, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
 
 test("Lifetime unlocks every premium prompt", async ({ page }) => {
   const email = testEmail("lifetime");
@@ -11,7 +11,7 @@ test("Lifetime unlocks every premium prompt", async ({ page }) => {
   await page.getByRole("button", { name: "Pay" }).click();
   await expect(page.getByText("Lifetime unlocked.")).toBeVisible();
 
-  const { data: profile } = await admin.from("profiles").select("has_lifetime").eq("id", userId).single();
+  const [profile] = await sql<{ has_lifetime: boolean }>("select has_lifetime from profiles where id = $1", [userId]);
   expect(profile?.has_lifetime).toBe(true);
   await waitForEmail(email, /Your receipt — PromptHouse Lifetime/);
 

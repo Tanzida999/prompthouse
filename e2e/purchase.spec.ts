@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, fingerprint, loginAs, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
+import { sql, fingerprint, loginAs, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
 
 test.describe("buy a single prompt → unlock → copy", () => {
   test.use({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -42,7 +42,7 @@ test.describe("buy a single prompt → unlock → copy", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(body);
 
     // Exactly one purchase row, and a receipt email.
-    const { data: rows } = await admin.from("purchases").select("kind, status, amount_cents").eq("user_id", userId);
+    const rows = await sql("select kind, status, amount_cents from purchases where user_id = $1", [userId]);
     expect(rows).toEqual([{ kind: "single", status: "paid", amount_cents: 2900 }]);
     await waitForEmail(email, /Your receipt — Monolith Studio/);
 

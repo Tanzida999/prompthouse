@@ -7,7 +7,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { isSameOrigin } from "@/lib/same-origin";
 import { hasServerEnv, serverEnv } from "@/lib/server-env";
 import { getStripe } from "@/lib/stripe";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { query, queryOne } from "@/lib/db";
 
 const bodySchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("single"), promptId: z.uuid() }),
@@ -38,12 +38,10 @@ export async function POST(request: NextRequest) {
     return json(429, { error: "Too many checkout attempts. Please wait a few minutes." });
   }
 
-  const admin = createAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("email, has_lifetime, stripe_customer_id")
-    .eq("id", user.id)
-    .single();
+  const profile = await queryOne<{ email: string; has_lifetime: boolean; stripe_customer_id: string | null }>(
+    "select email, has_lifetime, stripe_customer_id from profiles where id = $1",
+    [user.id],
+  );
   if (!profile) return json(401, { error: "Please log in again." });
 
   if (profile.has_lifetime) {
@@ -55,21 +53,21 @@ export async function POST(request: NextRequest) {
   let promptId = "";
 
   if (input.kind === "single") {
-    const { data: prompt } = await admin
-      .from("prompts")
-      .select("id, slug, title, short_description, tier, price_cents, stripe_price_id, is_published")
-      .eq("id", input.promptId)
-      .maybeSingle();
+    const prompt = await queryOne<{
+      id: string; slug: string; title: string; short_description: string; tier: string;
+      price_cents: number; stripe_price_id: string | null; is_published: boolean;
+    }>(
+      "select id, slug, title, short_description, tier, price_cents, stripe_price_id, is_published from prompts where id = $1",
+      [input.promptId],
+    );
     if (!prompt || !prompt.is_published) return json(404, { error: "Prompt not found." });
     if (prompt.tier === "free") return json(400, { error: "This prompt is free — just log in to unlock it." });
 
-    const { count } = await admin
-      .from("purchases")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .eq("prompt_id", prompt.id)
-      .eq("status", "paid");
-    if ((count ?? 0) > 0) return json(409, { error: "You already own this prompt.", alreadyOwned: true });
+    const owned = await queryOne(
+      "select 1 from purchases where user_id = $1 and prompt_id = $2 and status = 'paid'",
+      [user.id, prompt.id],
+    );
+    if (owned) return json(409, { error: "You already own this prompt.", alreadyOwned: true });
 
     promptId = prompt.id;
     cancelPath = `/library/${prompt.slug}#prompt`;
@@ -106,7 +104,7 @@ export async function POST(request: NextRequest) {
         { idempotencyKey: `customer-${user.id}` },
       );
       customerId = customer.id;
-      await admin.from("profiles").update({ stripe_customer_id: customerId }).eq("id", user.id);
+      await query("update profiles set stripe_customer_id = $1 where id = $2", [customerId, user.id]);
     }
 
     const metadata = { user_id: user.id, kind: input.kind, prompt_id: promptId };

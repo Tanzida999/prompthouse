@@ -5,18 +5,17 @@ import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { siteConfig } from "@/config/site";
-import { promptFormSchema, uploadRequestSchema, type MediaField } from "@/lib/admin-schema";
+import { mediaKeySchema, promptFormSchema, uploadRequestSchema, type MediaField } from "@/lib/admin-schema";
 import { getAdmin } from "@/lib/auth";
 import { hasServerEnv } from "@/lib/server-env";
 import { getStripe } from "@/lib/stripe";
 import { ensurePromptPrice } from "@/lib/stripe-catalog";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
+import { pgCode, query, queryOne, transaction } from "@/lib/db";
+import { CHUNK_SIZE, readChunk, readManifest, writeManifest } from "@/lib/media-store";
 
 /*
  * Every action re-checks is_admin on the server: the /admin pages being
- * hidden is not a security boundary. Writes go through the user's own
- * Supabase client where possible, so RLS (admins only) applies as well.
+ * hidden is not a security boundary. All SQL is parameterized.
  */
 
 const FORBIDDEN = { status: "error", message: "You don’t have permission to do that." } as const;
@@ -60,51 +59,60 @@ export async function savePrompt(_prev: SaveState, formData: FormData): Promise<
   }
   const { id, body, price, ...fields } = parsed.data;
   const row = { ...fields, price_cents: price };
-  const supabase = await createClient();
+  const COLS = [
+    "title", "slug", "short_description", "long_description", "type", "tier", "tone", "tags", "tools",
+    "price_cents", "sort_order", "thumbnail_url", "preview_video_url", "before_video_url", "after_video_url",
+    "live_demo_url", "is_published",
+  ] as const;
+  const values = COLS.map((c) => row[c]);
 
   let promptId = id;
   let oldSlug: string | null = null;
-  if (id) {
-    const { data: existing } = await supabase
-      .from("prompts")
-      .select("slug, price_cents, stripe_price_id")
-      .eq("id", id)
-      .maybeSingle();
-    if (!existing) return { status: "error", message: "That prompt no longer exists." };
-    oldSlug = existing.slug;
-    // A stored Stripe price is for the old amount: drop it so checkout uses
-    // the new amount until "Create Stripe price" is run again.
-    const priceChanged = existing.price_cents !== row.price_cents;
-    const { error } = await supabase
-      .from("prompts")
-      .update({ ...row, ...(priceChanged ? { stripe_price_id: null } : {}) })
-      .eq("id", id);
-    if (error) return dbError(error);
-  } else {
-    const { data, error } = await supabase.from("prompts").insert(row).select("id").single();
-    if (error) return dbError(error);
-    promptId = data.id;
-  }
-
-  const { data: version, error: bodyError } = await supabase.rpc("admin_save_prompt_body", {
-    p_prompt_id: promptId!,
-    p_body: body,
-  });
-  if (bodyError) {
-    console.error("[admin] body save failed", bodyError.message);
-    return { status: "error", message: "Details saved, but the prompt text couldn’t be saved. Try again." };
+  let version: number;
+  try {
+    const result = await transaction(async (tx) => {
+      if (id) {
+        const [existing] = await tx.query<{ slug: string; price_cents: number }>(
+          "select slug, price_cents from prompts where id = $1 for update",
+          [id],
+        );
+        if (!existing) return null;
+        oldSlug = existing.slug;
+        // A stored Stripe price is for the old amount: drop it so checkout uses
+        // the new amount until "Create Stripe price" is run again.
+        const priceChanged = existing.price_cents !== row.price_cents;
+        await tx.query(
+          `update prompts set ${COLS.map((c, i) => `${c} = $${i + 2}`).join(", ")}
+             ${priceChanged ? ", stripe_price_id = null" : ""}
+           where id = $1`,
+          [id, ...values],
+        );
+      } else {
+        const [created] = await tx.query<{ id: string }>(
+          `insert into prompts (${COLS.join(", ")}) values (${COLS.map((_, i) => `$${i + 1}`).join(", ")}) returning id`,
+          values,
+        );
+        promptId = created.id;
+      }
+      const [saved] = await tx.query<{ version: number }>("select save_prompt_body($1, $2) as version", [promptId, body]);
+      return saved.version;
+    });
+    if (result === null) return { status: "error", message: "That prompt no longer exists." };
+    version = result;
+  } catch (err) {
+    return dbError(err);
   }
 
   refreshCatalog(oldSlug, row.slug);
   if (!id) redirect(`/admin/prompts/${promptId}?created=1`);
-  return { status: "saved", version: version ?? 1, message: `Saved — prompt text is at version ${version}.` };
+  return { status: "saved", version, message: `Saved — prompt text is at version ${version}.` };
 }
 
-function dbError(error: { code?: string; message: string }): SaveState {
-  if (error.code === "23505") {
+function dbError(error: unknown): SaveState {
+  if (pgCode(error) === "23505") {
     return { status: "error", message: "That slug is already used.", fieldErrors: { slug: ["That slug is already used."] } };
   }
-  console.error("[admin] prompt save failed", error.message);
+  console.error("[admin] prompt save failed", (error as Error).message);
   return { status: "error", message: "Couldn’t save the prompt. Please try again." };
 }
 
@@ -119,14 +127,11 @@ export async function setPublished(input: { id: string; published: boolean }) {
   const parsed = publishSchema.safeParse(input);
   if (!parsed.success) return { status: "error", message: "Invalid request." } as const;
 
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("prompts")
-    .update({ is_published: parsed.data.published })
-    .eq("id", parsed.data.id)
-    .select("slug")
-    .maybeSingle();
-  if (error || !data) return { status: "error", message: "Couldn’t update the prompt." } as const;
+  const data = await queryOne<{ slug: string }>(
+    "update prompts set is_published = $2 where id = $1 returning slug",
+    [parsed.data.id, parsed.data.published],
+  ).catch(() => null);
+  if (!data) return { status: "error", message: "Couldn’t update the prompt." } as const;
   refreshCatalog(data.slug);
   return { status: "ok", published: parsed.data.published } as const;
 }
@@ -143,12 +148,12 @@ export async function createStripePrice(input: { id: string }) {
     return { status: "error", message: "Stripe isn’t configured (STRIPE_SECRET_KEY is missing)." } as const;
   }
 
-  const supabase = await createClient();
-  const { data: prompt } = await supabase
-    .from("prompts")
-    .select("id, slug, title, short_description, tier, price_cents, stripe_price_id")
-    .eq("id", parsed.data.id)
-    .maybeSingle();
+  const prompt = await queryOne<{
+    id: string; slug: string; title: string; short_description: string; tier: string;
+    price_cents: number; stripe_price_id: string | null;
+  }>("select id, slug, title, short_description, tier, price_cents, stripe_price_id from prompts where id = $1", [
+    parsed.data.id,
+  ]);
   if (!prompt) return { status: "error", message: "Prompt not found." } as const;
   if (prompt.tier !== "premium" || prompt.price_cents <= 0) {
     return { status: "error", message: "Only premium prompts with a price need a Stripe price." } as const;
@@ -158,8 +163,7 @@ export async function createStripePrice(input: { id: string }) {
     const priceId = await ensurePromptPrice(getStripe(), prompt, siteConfig.currency);
     if (!priceId) throw new Error("no price id");
     if (priceId !== prompt.stripe_price_id) {
-      const { error } = await supabase.from("prompts").update({ stripe_price_id: priceId }).eq("id", prompt.id);
-      if (error) throw new Error(error.message);
+      await query("update prompts set stripe_price_id = $1 where id = $2", [priceId, prompt.id]);
       refreshCatalog(prompt.slug);
     }
     return {
@@ -174,7 +178,10 @@ export async function createStripePrice(input: { id: string }) {
 }
 
 // ---------------------------------------------------------------------------
-// Media upload: a short-lived signed upload URL for one file
+// Media upload (chunked, see src/lib/media-store.ts)
+//   1. startUpload: the server picks the storage key
+//   2. the browser POSTs each 4 MiB chunk to /api/admin/media?key=…&part=n
+//   3. finishUpload: checks every chunk arrived, returns the /media URL
 // ---------------------------------------------------------------------------
 
 const EXT: Record<string, string> = {
@@ -182,19 +189,41 @@ const EXT: Record<string, string> = {
   "video/mp4": "mp4", "video/webm": "webm",
 };
 
-export async function createUploadUrl(input: { field: MediaField; promptKey: string; contentType: string; size: number }) {
+export async function startUpload(input: { field: MediaField; promptKey: string; contentType: string; size: number }) {
   if (!(await getAdmin())) return { error: FORBIDDEN.message };
   const parsed = uploadRequestSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Invalid file." };
-  const { field, promptKey, contentType } = parsed.data;
+  const { field, promptKey, contentType, size } = parsed.data;
 
-  // Server-generated path: the client never chooses where the file lands.
-  const path = `prompts/${promptKey}/${field.replace(/_url$/, "")}-${randomUUID()}.${EXT[contentType]}`;
-  const bucket = createAdminClient().storage.from("prompt-media");
-  const { data, error } = await bucket.createSignedUploadUrl(path);
-  if (error || !data) {
-    console.error("[admin] signed upload url failed", error?.message);
+  // Server-generated key: the client never chooses where the file lands.
+  const key = `prompts/${promptKey}/${field.replace(/_url$/, "")}-${randomUUID()}.${EXT[contentType]}`;
+  try {
+    await writeManifest(key, {
+      contentType,
+      size,
+      chunks: Math.ceil(size / CHUNK_SIZE),
+      complete: false,
+      createdAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.error("[admin] upload start failed", err);
     return { error: "Couldn’t start the upload. Please try again." };
   }
-  return { signedUrl: data.signedUrl, publicUrl: bucket.getPublicUrl(path).data.publicUrl };
+  return { key, chunkSize: CHUNK_SIZE };
+}
+
+export async function finishUpload(input: { key: string }) {
+  if (!(await getAdmin())) return { error: FORBIDDEN.message };
+  const parsed = mediaKeySchema.safeParse(input.key);
+  if (!parsed.success) return { error: "Invalid upload." };
+  const key = parsed.data;
+  const manifest = await readManifest(key);
+  if (!manifest) return { error: "Upload not found. Please try again." };
+  if (!manifest.complete) {
+    for (let i = 0; i < manifest.chunks; i++) {
+      if (!(await readChunk(key, i))) return { error: "Part of the file is missing. Please upload it again." };
+    }
+    await writeManifest(key, { ...manifest, complete: true });
+  }
+  return { url: `/media/${key}` };
 }

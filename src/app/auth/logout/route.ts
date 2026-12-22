@@ -1,12 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isSupabaseConfigured } from "@/lib/env";
-import { createClient } from "@/lib/supabase/server";
+import { destroySession } from "@/lib/auth";
+import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/session-token";
 
 /** POST-only logout (a GET would let other sites log users out via <img>). */
 export async function POST(request: NextRequest) {
-  if (isSupabaseConfigured()) {
-    const supabase = await createClient();
-    await supabase.auth.signOut();
+  try {
+    await destroySession(request.cookies.get(SESSION_COOKIE)?.value);
+  } catch (err) {
+    console.error("[auth] logout failed", (err as Error).message);
   }
-  return NextResponse.redirect(new URL("/", request.url), { status: 303 });
+  const res = NextResponse.redirect(new URL("/", request.url), { status: 303 });
+  res.cookies.set(SESSION_COOKIE, "", sessionCookieOptions(0));
+  return res;
 }

@@ -1,12 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { isSupabaseConfigured } from "@/lib/env";
 import { sendLoginLink } from "@/lib/magic-link";
 import { getFreePrompt, getFreePromptPath } from "@/lib/prompts";
 import { rateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/request";
 import { isSameOrigin } from "@/lib/same-origin";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { isDatabaseConfigured, query } from "@/lib/db";
 
 const MAX_BODY_BYTES = 2_000;
 
@@ -54,7 +53,7 @@ export async function POST(request: NextRequest) {
   // Bots fill every field. Pretend it worked and do nothing.
   if (company.trim() !== "") return json(200, { ok: true });
 
-  if (!isSupabaseConfigured()) return json(503, { error: "Signups aren’t configured yet." });
+  if (!isDatabaseConfigured()) return json(503, { error: "Signups aren’t configured yet." });
 
   const ip = await getClientIp();
   const [ipOk, emailOk] = await Promise.all([
@@ -65,25 +64,24 @@ export async function POST(request: NextRequest) {
     return json(429, { error: "Too many attempts. Please wait a few minutes and try again." });
   }
 
-  const admin = createAdminClient();
-
   // Save the signup. Consent is only ever upgraded here, never silently revoked
   // (people unsubscribe from their account page or email footer).
-  const signup = consent
-    ? admin.from("email_signups").upsert({ email, source, marketing_consent: true }, { onConflict: "email" })
-    : admin.from("email_signups").upsert({ email, source, marketing_consent: false }, { onConflict: "email", ignoreDuplicates: true });
-  const { error: signupError } = await signup;
-  if (signupError) {
-    console.error("[free-signup] save failed", signupError.message);
+  try {
+    await query(
+      `insert into email_signups (email, source, marketing_consent) values ($1, $2, $3)
+       on conflict (email) do update
+         set marketing_consent = email_signups.marketing_consent or excluded.marketing_consent`,
+      [email, source, consent],
+    );
+    if (consent) await query("update profiles set marketing_consent = true where email = $1", [email]);
+  } catch (err) {
+    console.error("[free-signup] save failed", (err as Error).message);
     return json(500, { error: "Something went wrong. Please try again." });
   }
 
   try {
     const [free, next] = await Promise.all([getFreePrompt(), getFreePromptPath()]);
-    const { userId } = await sendLoginLink({ email, next, template: "welcome", promptTitle: free?.title });
-    if (consent && userId) {
-      await admin.from("profiles").update({ marketing_consent: true }).eq("id", userId);
-    }
+    await sendLoginLink({ email, next, template: "welcome", promptTitle: free?.title });
   } catch (err) {
     console.error("[free-signup] failed to send link", err);
     return json(502, { error: "We couldn’t send the email. Please try again in a moment." });

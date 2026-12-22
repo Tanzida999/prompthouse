@@ -1,7 +1,7 @@
 "use server";
 
 import { z } from "zod";
-import { isSupabaseConfigured } from "@/lib/env";
+import { isDatabaseConfigured } from "@/lib/db";
 import { sendLoginLink } from "@/lib/magic-link";
 import { rateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/request";
@@ -36,8 +36,8 @@ export async function sendMagicLink(_prev: LoginState, formData: FormData): Prom
 
   const { email, next } = parsed.data;
 
-  if (!isSupabaseConfigured()) {
-    return { status: "error", email, message: "Login isn’t configured yet (missing Supabase keys)." };
+  if (!isDatabaseConfigured()) {
+    return { status: "error", email, message: "Login isn’t configured yet (no database connection)." };
   }
 
   const ip = await getClientIp();

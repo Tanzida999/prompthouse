@@ -33,7 +33,7 @@ export function WelcomeEmail({ url, promptTitle }: { url: string; promptTitle?: 
 export default function Preview() {
   return (
     <WelcomeEmail
-      url="https://prompthouse.netlify.app/auth/callback?token_hash=preview&type=magiclink"
+      url="https://prompthouse.netlify.app/auth/callback?token=preview"
       promptTitle="Velvet Scroll Hero"
     />
   );

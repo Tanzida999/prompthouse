@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { admin, fingerprint, loginLinkFrom, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
+import { sql, fingerprint, loginLinkFrom, promptBySlug, secretBody, testEmail, waitForEmail } from "./helpers";
 
 test("free prompt for an email @mobile", async ({ page }) => {
   const email = testEmail("free");
@@ -9,7 +9,7 @@ test("free prompt for an email @mobile", async ({ page }) => {
   await page.getByRole("button", { name: "Send my free prompt" }).click();
   await expect(page.getByText("Check your inbox — your login link is on its way.")).toBeVisible();
 
-  const { data: signup } = await admin.from("email_signups").select("source, marketing_consent").eq("email", email).single();
+  const [signup] = await sql("select source, marketing_consent from email_signups where email = $1", [email]);
   expect(signup).toEqual({ source: "free-page", marketing_consent: true });
 
   const mail = await waitForEmail(email, /free PromptHouse prompt/);

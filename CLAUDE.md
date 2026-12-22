@@ -3,20 +3,24 @@
 @AGENTS.md
 
 PromptHouse sells AI prompts that generate immersive, animated websites.
-Stack: Next.js 16 (App Router, TS, `src/`), Tailwind v4, framer-motion, Supabase
-(Postgres, magic-link auth, Storage), Stripe Checkout, Resend, zod, lucide-react.
-Deploy target: Netlify.
+Stack: Next.js 16 (App Router, TS, `src/`), Tailwind v4, framer-motion, Netlify
+Database (Postgres), our own magic-link login (Resend + DB sessions), Netlify Blobs
+(media), Stripe Checkout, Resend, zod, lucide-react. Deploy target: Netlify.
 
 ## Non-negotiable rules
 
 1. **Prompt text never reaches the browser without access.** Only server code reads
-   `prompt_contents`, and only through `get_prompt_body(slug)` (or the service-role
-   client in admin code) *after* an access check. A locked prompt renders a blurred
+   `prompt_contents`, and only through `get_prompt_body(slug, user_id)` (which checks
+   access in the database), or directly in admin-only code. A locked prompt renders a blurred
    **fake** placeholder (`src/lib/fake-prompt.ts`), never the real text — not in HTML,
    not in RSC payloads, not in props, not in metadata/OG images.
-2. **Row Level Security on every table.** The service-role key is used only in files
-   that `import "server-only"` (`src/lib/supabase/admin.ts`). Never import it from a
-   client component or expose it via `NEXT_PUBLIC_*`.
+2. **Only server code reaches the database** (decided 2026-12-22 when moving off
+   Supabase: "server checks only", in place of Row Level Security). The connection
+   (`NETLIFY_DB_URL`) and `SESSION_SECRET` are used only in server files: `src/lib/db.ts`
+   (`import "server-only"`) and `src/lib/db-pool.ts` (for the proxy). Never import them
+   from a client component or expose them via `NEXT_PUBLIC_*`. Every query is
+   parameterized (`$1`), every access check happens in server code, and per-user
+   queries always filter by the logged-in user's id.
 3. **Validate all input with zod** (route handlers, server actions, search params).
    Verify the Stripe webhook signature against the raw body. Webhooks are idempotent
    (unique `stripe_session_id`, processed-event log).
@@ -33,8 +37,8 @@ Deploy target: Netlify.
 ## Next.js 16 specifics (read `node_modules/next/dist/docs/` when unsure)
 
 - `cacheComponents` + `partialPrefetching` are ON.
-  - Anything that reads `cookies()`/`headers()`/`searchParams` (e.g. the Supabase
-    session) must render inside `<Suspense>`.
+  - Anything that reads `cookies()`/`headers()`/`searchParams` (e.g. the login
+    session in `getUser()`) must render inside `<Suspense>`.
   - Public data is cached with `"use cache"` + `cacheLife(...)` + `cacheTag(...)`;
     admin mutations call `updateTag(...)`. Don't use `export const revalidate`.
   - `new Date()` / `Math.random()` in server render need `"use cache"` or a request boundary.
@@ -56,5 +60,9 @@ Deploy target: Netlify.
 - Security headers + CSP live in `next.config.ts`. A new external origin (images,
   scripts, API calls from the browser) must be added there, or the browser blocks it.
 - Modules that also run in the browser import zod from `@/lib/zod` (jitless, CSP-safe).
-- Tests: `npm run test:db` (RLS) and `npm run test:e2e` (Playwright, local Stripe/Resend
-  stand-in in `e2e/mocks`). Add an e2e spec for every new user flow.
+- Database: schema changes only as new files in `netlify/database/migrations`
+  (`<timestamp>_<slug>.sql`). Netlify applies them on deploy; never edit one that has
+  been deployed. Locally: `npm run db:migrate`. Row types: `src/lib/types/database.ts`.
+- Uploads: Netlify Blobs via `src/lib/media-store.ts` (4 MiB chunks), served at `/media/…`.
+- Tests: `npm run test:db` (database rules, PGlite) and `npm run test:e2e` (Playwright,
+  local Stripe/Resend stand-in in `e2e/mocks`). Add an e2e spec for every new user flow.

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { formatDate } from "@/lib/format";
-import { createClient } from "@/lib/supabase/server";
+import { query } from "@/lib/db";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { buttonClasses } from "@/components/ui/Button";
@@ -11,19 +11,21 @@ export const metadata = { title: "Admin · Emails" };
 
 export default async function AdminEmailsPage({ searchParams }: PageProps<"/admin/emails">) {
   const { consent } = parseEmailFilter(await searchParams);
-  const supabase = await createClient();
-  let query = supabase
-    .from("email_signups")
-    .select("id, email, source, marketing_consent, created_at", { count: "exact" })
-    .order("created_at", { ascending: false })
-    .limit(500);
-  if (consent === "yes") query = query.eq("marketing_consent", true);
-  const [{ data, count }, { count: total }, { count: optedIn }] = await Promise.all([
-    query,
-    supabase.from("email_signups").select("id", { count: "exact", head: true }),
-    supabase.from("email_signups").select("id", { count: "exact", head: true }).eq("marketing_consent", true),
+  const onlyOptIn = consent === "yes";
+  const [rows, [counts]] = await Promise.all([
+    query<{ id: string; email: string; source: string; marketing_consent: boolean; created_at: string }>(
+      `select id, email, source, marketing_consent, created_at from email_signups
+        where ($1::boolean is false or marketing_consent)
+        order by created_at desc limit 500`,
+      [onlyOptIn],
+    ),
+    query<{ total: number; opted_in: number }>(
+      "select count(*)::int as total, (count(*) filter (where marketing_consent))::int as opted_in from email_signups",
+    ),
   ]);
-  const rows = data ?? [];
+  const total = counts?.total ?? 0;
+  const optedIn = counts?.opted_in ?? 0;
+  const count = onlyOptIn ? optedIn : total;
   const tab = (value: "all" | "yes", label: string) => (
     <Link
       href={value === "all" ? "/admin/emails" : "/admin/emails?consent=yes"}

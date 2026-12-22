@@ -4,7 +4,8 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { z } from "zod";
 import { formatPrice } from "@/lib/format";
 import { hasServerEnv } from "@/lib/server-env";
-import { createClient } from "@/lib/supabase/server";
+import { queryOne } from "@/lib/db";
+import type { PromptRow } from "@/lib/types/database";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { PromptForm } from "@/components/admin/PromptForm";
@@ -17,22 +18,26 @@ export default async function EditPromptPage({ params, searchParams }: PageProps
   const parsedId = z.uuid().safeParse(id);
   if (!parsedId.success) notFound();
 
-  const supabase = await createClient();
-  const { data: prompt } = await supabase
-    .from("prompts")
-    .select(
-      "id, slug, title, short_description, long_description, type, tier, tone, tags, tools, price_cents, stripe_price_id, thumbnail_url, preview_video_url, before_video_url, after_video_url, live_demo_url, is_published, sort_order",
-    )
-    .eq("id", parsedId.data)
-    .maybeSingle();
+  const prompt = await queryOne<Omit<PromptRow, "created_at" | "updated_at">>(
+    `select id, slug, title, short_description, long_description, type, tier, tone, tags, tools, price_cents,
+            stripe_price_id, thumbnail_url, preview_video_url, before_video_url, after_video_url, live_demo_url,
+            is_published, sort_order
+       from prompts where id = $1`,
+    [parsedId.data],
+  );
   if (!prompt) notFound();
 
-  // get_prompt_body returns the text for admins (checked inside the function).
-  const [{ data: content }, { count: sales }] = await Promise.all([
-    supabase.rpc("get_prompt_body", { p_slug: prompt.slug }),
-    supabase.from("purchases").select("id", { count: "exact", head: true }).eq("prompt_id", prompt.id).eq("status", "paid"),
+  // Admin-only page (requireAdmin in the layout); the prompt text is read
+  // directly here so drafts can be edited before they are published.
+  const [body, salesRow] = await Promise.all([
+    queryOne<{ body: string; version: number }>("select body, version from prompt_contents where prompt_id = $1", [
+      prompt.id,
+    ]),
+    queryOne<{ n: number }>("select count(*)::int as n from purchases where prompt_id = $1 and status = 'paid'", [
+      prompt.id,
+    ]),
   ]);
-  const body = content?.[0];
+  const sales = salesRow?.n ?? 0;
 
   const stripeReason =
     prompt.tier !== "premium"
