@@ -13,6 +13,7 @@ import { PromptBadges } from "@/components/library/PromptBadges";
 import { PromptCard } from "@/components/library/PromptCard";
 import { BeforeAfter } from "@/components/prompt/BeforeAfter";
 import { PromptBox, PromptBoxSkeleton } from "@/components/prompt/PromptBox";
+import { HeaderCta, HeaderCtaSkeleton } from "@/components/prompt/HeaderCta";
 import { Button } from "@/components/ui/Button";
 import { FadeUp } from "@/components/motion/Reveal";
 
@@ -81,7 +82,9 @@ export default async function PromptPage({ params }: PageProps<"/library/[slug]"
               </div>
             </dl>
             <div className="flex flex-wrap gap-3">
-              <Button href="#prompt">{prompt.tier === "free" ? "Get the prompt" : "Unlock the prompt"}</Button>
+              <Suspense fallback={<HeaderCtaSkeleton />}>
+                <HeaderCta prompt={prompt} />
+              </Suspense>
               {prompt.live_demo_url ? (
                 <Button
                   href={prompt.live_demo_url}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { Upload, X } from "lucide-react";
 import { finishUpload, startUpload } from "@/app/admin/actions";
 import { MEDIA_FIELDS, MEDIA_MAX_BYTES, type MediaField } from "@/lib/admin-schema";
@@ -47,6 +47,10 @@ export function MediaUpload({
   const isVideo = accept[0].startsWith("video/");
   const [value, setValue] = useState(defaultValue ?? "");
   const [status, setStatus] = useState<Status>({ kind: "idle" });
+  // False in the server HTML, true once this component's script runs. Until then a
+  // chosen file would be ignored, so the picker stays disabled.
+  const ready = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  const busy = !ready || status.kind === "uploading";
   const fileRef = useRef<HTMLInputElement>(null);
   const id = useId();
 
@@ -123,7 +127,7 @@ export function MediaUpload({
           <label
             className={cn(
               "inline-flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border border-border-strong px-4 text-sm hover:border-fg focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring",
-              status.kind === "uploading" && "pointer-events-none opacity-60",
+              busy && "pointer-events-none opacity-60",
             )}
           >
             <Upload aria-hidden className="size-4" />
@@ -133,7 +137,7 @@ export function MediaUpload({
               type="file"
               accept={accept.join(",")}
               className="sr-only"
-              disabled={status.kind === "uploading"}
+              disabled={busy}
               onChange={(e) => onFile(e.target.files?.[0])}
             />
           </label>
@@ -157,3 +161,5 @@ export function MediaUpload({
     </div>
   );
 }
+
+const noopSubscribe = () => () => {};

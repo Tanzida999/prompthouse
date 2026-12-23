@@ -52,7 +52,9 @@ test.describe("admin", () => {
     for (let i = 0; i < size; i++) bytes[i] = (i * 31 + 7) % 251;
 
     await page.goto("/admin/prompts/new");
-    await page.locator('input[type="file"][accept*="video/mp4"]').first().setInputFiles({
+    const picker = page.locator('input[type="file"][accept*="video/mp4"]').first();
+    await expect(picker).toBeEnabled(); // disabled until the page's script is ready
+    await picker.setInputFiles({
       name: "preview.mp4",
       mimeType: "video/mp4",
       buffer: bytes,

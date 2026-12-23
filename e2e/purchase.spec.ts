@@ -15,6 +15,8 @@ test.describe("buy a single prompt → unlock → copy", () => {
     // Logged in without access: still locked, still no body anywhere.
     await loginAs(page, testEmail("locked"), "/library/monolith-studio");
     await expect(page.getByRole("heading", { name: "This prompt is locked" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Unlock the prompt" })).toBeVisible();
+    await expect(page.getByText("In your library")).toHaveCount(0);
     expect(await page.content()).not.toContain(line);
   });
 
@@ -37,6 +39,10 @@ test.describe("buy a single prompt → unlock → copy", () => {
     await expect(page).toHaveURL(/\/library\/monolith-studio/);
     const text = page.getByLabel("Prompt text for Monolith Studio");
     await expect(text).toContainText(fingerprint(body));
+    // The header button speaks to an owner, not a buyer.
+    await expect(page.getByText("In your library")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Go to your prompt" })).toHaveAttribute("href", "#prompt");
+    await expect(page.getByRole("link", { name: "Unlock the prompt" })).toHaveCount(0);
     await page.getByRole("button", { name: "Copy prompt" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(body);
