@@ -12,6 +12,7 @@ import { JsonLd } from "@/components/seo/JsonLd";
 import { PromptBadges } from "@/components/library/PromptBadges";
 import { PromptCard } from "@/components/library/PromptCard";
 import { BeforeAfter } from "@/components/prompt/BeforeAfter";
+import { PromptPlayer } from "@/components/prompt/PromptPlayer";
 import { PromptBox, PromptBoxSkeleton } from "@/components/prompt/PromptBox";
 import { HeaderCta, HeaderCtaSkeleton } from "@/components/prompt/HeaderCta";
 import { Button } from "@/components/ui/Button";
@@ -102,7 +103,14 @@ export default async function PromptPage({ params }: PageProps<"/library/[slug]"
       </header>
 
       <section aria-label="Before and after" className="container-page mt-12 lg:mt-16">
-        <BeforeAfter prompt={prompt} />
+        <PromptPlayer
+          slug={prompt.slug}
+          title={prompt.title}
+          beforeVideoUrl={prompt.before_video_url}
+          afterVideoUrl={prompt.after_video_url}
+        >
+          <BeforeAfter prompt={prompt} />
+        </PromptPlayer>
       </section>
 
       <div className="container-page mt-16 grid gap-12 lg:mt-24 lg:grid-cols-[1fr_1.4fr]">

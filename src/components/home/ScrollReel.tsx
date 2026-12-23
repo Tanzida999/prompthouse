@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 import { useReducedMotion } from "framer-motion";
 import { ArrowRight, Play } from "lucide-react";
 import { PromptBadges } from "@/components/library/PromptBadges";
 import type { PublicPrompt } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
+import { scrollToProgress, timecode, useScrollProgress } from "@/components/motion/useScrollProgress";
 import { ReelScene } from "./reel-scenes";
 
 export type ReelItem = Pick<PublicPrompt, "slug" | "title" | "short_description" | "type" | "tier" | "tone"> & {
@@ -18,8 +19,6 @@ const CLIP_SECONDS = 8;
 /** How much page scroll each prompt gets, in viewport heights. */
 const SCROLL_PER_CLIP = 0.9;
 
-const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
-const timecode = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 /**
  * Homepage showreel: the screen pins while you scroll, and each prompt's scene
@@ -36,63 +35,26 @@ export function ScrollReel({ items }: { items: ReelItem[] }) {
   const timeRef = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState(0);
 
-  useEffect(() => {
-    if (reduce) return;
-    const root = rootRef.current;
-    if (!root) return;
-    let target = 0;
-    let shown = 0;
-    let raf = 0;
-    let last = -1;
-
-    const apply = (t: number) => {
+  const last = useRef(-1);
+  useScrollProgress(
+    rootRef,
+    (t) => {
       const x = t * n;
       const i = Math.min(n - 1, Math.floor(x));
       const p = t >= 1 ? 1 : x - i;
       sceneRefs.current.forEach((el, k) => el?.style.setProperty("--p", k < i ? "1" : k > i ? "0" : p.toFixed(4)));
       fillRefs.current.forEach((el, k) => el && (el.style.transform = `scaleX(${k < i ? 1 : k > i ? 0 : p})`));
       if (timeRef.current) timeRef.current.textContent = timecode(t * n * CLIP_SECONDS);
-      if (i !== last) {
-        last = i;
+      if (i !== last.current) {
+        last.current = i;
         setActive(i);
       }
-    };
-    const measure = () => {
-      const r = root.getBoundingClientRect();
-      const span = r.height - window.innerHeight;
-      target = span > 0 ? clamp01(-r.top / span) : 0;
-    };
-    const frame = () => {
-      shown += (target - shown) * 0.16;
-      if (Math.abs(target - shown) < 0.0004) shown = target;
-      apply(shown);
-      raf = shown === target ? 0 : requestAnimationFrame(frame);
-    };
-    const kick = () => {
-      measure();
-      if (!raf) raf = requestAnimationFrame(frame);
-    };
-
-    measure();
-    shown = target;
-    apply(shown);
-    window.addEventListener("scroll", kick, { passive: true });
-    window.addEventListener("resize", kick);
-    return () => {
-      window.removeEventListener("scroll", kick);
-      window.removeEventListener("resize", kick);
-      cancelAnimationFrame(raf);
-    };
-  }, [reduce, n]);
+    },
+    !reduce && n > 0,
+  );
 
   /** Chapter buttons jump to the start of that prompt's clip. */
-  const jumpTo = (k: number) => {
-    const root = rootRef.current;
-    if (!root) return;
-    const top = root.getBoundingClientRect().top + window.scrollY;
-    const span = root.offsetHeight - window.innerHeight;
-    window.scrollTo({ top: top + span * ((k + 0.04) / n) });
-  };
+  const jumpTo = (k: number) => scrollToProgress(rootRef.current, (k + 0.04) / n);
 
   if (!n) return null;
 

@@ -1,7 +1,7 @@
 import { PreviewVideo } from "@/components/library/PreviewVideo";
 import type { PublicPrompt } from "@/lib/catalog";
 
-function PlainSiteMock() {
+export function PlainSiteMock() {
   // A deliberately generic "default AI website" stand-in when no before-video exists.
   return (
     <div aria-hidden className="absolute inset-0 bg-[#f4f4f5] p-[6%] text-[#3f3f46]">
