@@ -32,8 +32,9 @@ export const home = {
   },
 
   featured: {
-    eyebrow: "Fresh in the library",
-    title: "New prompts",
+    eyebrow: "Scroll to play",
+    title: "Watch each prompt build itself.",
+    body: "Every prompt plays as you scroll, forward and back, like scrubbing a video. Use the chapters to jump.",
     cta: { label: "See all prompts", href: "/library" },
   },
 

@@ -5,11 +5,12 @@ import { faq } from "@/content/faq";
 import { getNewestPrompts } from "@/lib/prompts";
 import { Button } from "@/components/ui/Button";
 import { FadeUp, Stagger, StaggerItem } from "@/components/motion/Reveal";
-import { PromptCard } from "@/components/library/PromptCard";
+import { formatPrice } from "@/lib/format";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
 import { FaqAccordion } from "./FaqAccordion";
 import { FreeSignupForm } from "./FreeSignupForm";
 import { PricingCards } from "./Pricing";
+import { ScrollReel, type ReelItem } from "./ScrollReel";
 
 function SectionHeader({ eyebrow, title, body, id }: { eyebrow: string; title: string; body?: string; id: string }) {
   return (
@@ -60,21 +61,25 @@ export async function Featured() {
   const prompts = await getNewestPrompts(6);
   const c = home.featured;
   if (!prompts.length) return null;
+  // Public catalog fields only: never prompt text.
+  const items: ReelItem[] = prompts.map((p) => ({
+    slug: p.slug,
+    title: p.title,
+    short_description: p.short_description,
+    type: p.type,
+    tier: p.tier,
+    tone: p.tone,
+    priceLabel: p.tier === "free" ? "Free with email" : formatPrice(p.price_cents),
+  }));
   return (
-    <section aria-labelledby="featured-heading" className="container-page section-y pt-0">
+    <section aria-labelledby="featured-heading" className="container-page pb-20 lg:pb-32">
       <div className="flex flex-wrap items-end justify-between gap-6">
-        <SectionHeader id="featured-heading" eyebrow={c.eyebrow} title={c.title} />
+        <SectionHeader id="featured-heading" eyebrow={c.eyebrow} title={c.title} body={c.body} />
         <Button href={c.cta.href} variant="outline" iconRight={<ArrowRight aria-hidden className="size-4" />}>
           {c.cta.label}
         </Button>
       </div>
-      <Stagger as="ul" className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        {prompts.map((p) => (
-          <StaggerItem as="li" key={p.id}>
-            <PromptCard prompt={p} />
-          </StaggerItem>
-        ))}
-      </Stagger>
+      <ScrollReel items={items} />
     </section>
   );
 }

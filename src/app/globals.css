@@ -291,3 +291,14 @@
 :lang(ja) {
   word-break: auto-phrase;
 }
+
+/* Homepage scroll reel: the caption for each new prompt eases in. */
+@keyframes reel-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+.reel-text-in {
+  animation: reel-text-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
